@@ -90,7 +90,14 @@ function Get-WinSecEvidenceFile {
     $basePrefix=[IO.Path]::GetFullPath($Context.Base).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
     if (-not $full.StartsWith($basePrefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'Evidencia fuera del snapshot.' }
     if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $null }
-    $actual=Get-WinSecHash -Path $full
-    if ($entry[0].sha256 -and ($actual -ne [string]$entry[0].sha256)) { throw "Integridad invalida para $CollectorId" }
-    return (Get-Content -LiteralPath $full -Raw -Encoding UTF8 | ConvertFrom-Json)
+    $packageRoot=Get-WinSecContractField $Context 'TechnicalPackageRoot'
+    if (-not $packageRoot) {
+        $catalogRef=Get-WinSecContractField $Context.Manifest 'catalogRef'
+        if ($null -ne $catalogRef -and [string]$catalogRef.sha256 -cmatch '^[a-f0-9]{64}$') {
+            $directory=New-Object IO.DirectoryInfo($Context.Base)
+            for ($i=0;$i -lt 3 -and $null -ne $directory;$i++) {$directory=$directory.Parent}
+            if ($null -ne $directory) {$packageRoot=Join-Path (Join-Path $directory.FullName 'contracts') $catalogRef.sha256}
+        }
+    }
+    return (Read-WinSecEvidenceDocument -Path $full -Manifest $Context.Manifest -PackageRoot $packageRoot -ExpectedSha256 $entry[0].sha256)
 }

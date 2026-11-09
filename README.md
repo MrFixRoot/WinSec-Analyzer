@@ -430,6 +430,12 @@ Repetir un analisis actualiza su archivo derivado; conserva los JSON fuente y
 su manifest. No se crea la carpeta `analysis/`. El reporte incluye las nuevas
 rutas y sus hashes.
 
+Los snapshots historicos conservan sus archivos originales al leerlos. Una
+evidencia canonica necesita su paquete tecnico exacto, verificado por SHA-256,
+para interpretarse offline; si falta o es incompatible, el analisis informa
+el error sin consultar Windows para completar datos. Los escaneos actuales
+siguen guardando el formato existente.
+
 ## Licencia y responsabilidad
 
 El codigo de WinSec-Analyzer se distribuye bajo **Apache License 2.0

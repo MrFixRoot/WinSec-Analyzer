@@ -3,6 +3,9 @@ Set-StrictMode -Version 2.0
 $script:WinSecRoot = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'src/core/Common.ps1')
 . (Join-Path $PSScriptRoot 'src/core/Execution.ps1')
+. (Join-Path $PSScriptRoot 'src/core/EvidenceContract.ps1')
+. (Join-Path $PSScriptRoot 'src/core/EvidenceSemantics.ps1')
+. (Join-Path $PSScriptRoot 'src/core/EvidenceReader.ps1')
 . (Join-Path $PSScriptRoot 'src/core/Storage.ps1')
 . (Join-Path $PSScriptRoot 'src/core/Devices.ps1')
 . (Join-Path $PSScriptRoot 'src/core/Session.ps1')
