@@ -11,6 +11,10 @@ POWERSHELL = shutil.which("powershell.exe") if os.name == "nt" else None
 
 class UiSessionTests(unittest.TestCase):
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_administrative_execution(self):
+        self._check_powershell_script("Elevation.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_synthetic_ui_and_session_regressions(self):
         self._check_powershell_script("UiSession.Tests.ps1")
 

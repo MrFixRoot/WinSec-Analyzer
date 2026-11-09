@@ -13,7 +13,7 @@ try {
         $script:queries=New-Object 'System.Collections.Generic.List[string]'
         function Assert-Test {param([bool]$Condition,[string]$Message) if (-not $Condition) {throw ('FAIL: '+$Message)}; $script:assertions++}
         function Assert-Throws {param([scriptblock]$Action,[string]$Message) $failed=$false;try {& $Action} catch {$failed=$true};Assert-Test $failed $Message}
-        function Test-WinSecElevated {return $false}
+        function Test-WinSecElevated {return $true}
         function Get-CimInstance {
             [CmdletBinding()]param($ClassName)
             $script:queries.Add($ClassName)
@@ -83,6 +83,7 @@ try {
             $script:registryMode=$mode
             $path=Invoke-WinSecCollection -Domain SystemSecurity -Collector WindowsDefender -OutputRoot $testRoot 6>$null
             $context=Get-WinSecSnapshotManifest $path
+            Assert-Test ($context.Manifest.elevated -is [bool] -and $context.Manifest.elevated) 'Administrative collection must persist elevated=true without changing the snapshot schema.'
             Assert-Test ($context.Manifest.os.ubr -eq 42 -and $context.Manifest.os.installationType -eq 'Client') 'Snapshots must persist the same OS fields as devices.'
             if ($mode -eq 'complete') {Assert-Test ($context.Manifest.status -eq 'COMPLETED' -and $context.Manifest.os.displayVersion -eq 'SYNTHETIC_RELEASE') 'Complete OS and collector data must produce a completed snapshot.'}
             else {Assert-Test ($context.Manifest.status -eq 'PARTIAL' -and $null -eq $context.Manifest.os.displayVersion -and $context.Manifest.warnings.Count -gt 0 -and $context.Manifest.collectors[0].status -eq 'COMPLETED') 'OS warnings must mark the snapshot partial while retaining the collector status.'}

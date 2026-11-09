@@ -1,5 +1,6 @@
 ﻿function Invoke-WinSecCollection {
     param([string]$Domain='all',[string]$Collector,[string]$OutputRoot,[switch]$Deep,$Session)
+    Assert-WinSecAdministrator
     $os=Assert-WinSecWindows11
     $newSnapshot=$false; $createdFiles=0
     $resolved=Resolve-WinSecDomain $Domain
@@ -9,6 +10,7 @@
     if ($null -ne $Session -and $null -ne $Session.Context -and $Session.RunId) {
         $context=Get-WinSecSnapshotManifest -Snapshot $Session.Snapshot
         $m=$context.Manifest
+        if ((Get-WinSecOptionalField $m 'elevated') -ne $true) { throw 'La captura no acredita ejecucion administrativa. Abre una nueva sesion; no se modificara el historial.' }
         if ($m.runId -ne $Session.RunId -or $m.sessionState -ne 'OPEN' -or
             $m.host -ne $env:COMPUTERNAME -or $m.os.family -ne 'Windows11' -or
             $m.os.build -ne $os.Build -or $m.os.edition -ne $os.Edition) {

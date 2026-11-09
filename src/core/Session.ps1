@@ -139,6 +139,7 @@ function Get-WinSecAnalysisReadiness {
 
 function New-WinSecCollectionContext {
     param($OS,[string]$OutputRoot,[string]$Domain,[string]$Collector,[switch]$Deep,[switch]$Interactive)
+    Assert-WinSecAdministrator
     $root=Get-WinSecOutputRoot -OutputRoot $OutputRoot
     $osFolder='Windows11_'+(ConvertTo-WinSecSafeName $OS.Edition)+'_'+$OS.Build
     $hostFolder=ConvertTo-WinSecSafeName $env:COMPUTERNAME

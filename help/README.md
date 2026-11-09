@@ -1,5 +1,9 @@
 # Ayuda de secciones
 
+Ejecucion obligatoria como administrador elevado. En consola interactiva,
+WinSec solicita UAC si hace falta; cancelar finaliza sin ejecutar collectors.
+Automatizacion: proceso ya elevado y -NonInteractive; no se solicita UAC.
+
 Escanear todas las secciones:
     winsec -s
 

@@ -55,11 +55,13 @@ function ConvertTo-WinSecOSMetadata {
 }
 
 function Test-WinSecElevated {
+    $id=$null
     try {
         $id=[Security.Principal.WindowsIdentity]::GetCurrent()
         $principal=New-Object Security.Principal.WindowsPrincipal($id)
         return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     } catch { return $false }
+    finally { if ($null -ne $id) { $id.Dispose() } }
 }
 
 function ConvertTo-WinSecSafeName {

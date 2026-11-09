@@ -14,7 +14,10 @@ function Get-WinSecHelpLines {
     $resolved=Resolve-WinSecDomain $Domain
     $sections=@(Get-WinSecSections)
     if ($resolved -eq 'all') {
-        @('# Ayuda de secciones','','Escanear todas las secciones:','    winsec -s','','Escanear secciones individuales (elige una):',
+        @('# Ayuda de secciones','','Ejecucion obligatoria como administrador elevado. En consola interactiva,',
+          'WinSec solicita UAC si hace falta; cancelar finaliza sin ejecutar collectors.',
+          'Automatizacion: proceso ya elevado y -NonInteractive; no se solicita UAC.',
+          '','Escanear todas las secciones:','    winsec -s','','Escanear secciones individuales (elige una):',
           ('    winsec -s ['+(($sections | ForEach-Object {$_.Command}) -join '|')+']'),
           '','Analizar una seccion o un control:','    winsec -a [section|control] -n|w',
           '    Elige un nombre y una opcion; no escribas los corchetes ni |.',

@@ -24,7 +24,7 @@ try {
             $script:queries++
             [pscustomobject]@{Edition='SYNTHETIC';Build=22000;Caption='SYNTHETIC';Arch='SYNTHETIC'}
         }
-        function Test-WinSecElevated {return $false}
+        function Test-WinSecElevated {return $true}
         function Get-WinSecLocalDevice {
             [pscustomobject]@{id=(Get-WinSecDeviceId $env:COMPUTERNAME);host=$env:COMPUTERNAME;hardware=$null;warnings=@();os=@{family='Windows11';build=22000;productType=1}}
         }

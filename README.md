@@ -28,7 +28,8 @@ volver a ejecutar consultas al equipo.
   configuracion.
 - **Windows PowerShell 5.1 (64 bits)** como referencia inicial; PowerShell 7
   requiere pruebas adicionales de compatibilidad de modulos.
-- Algunas fuentes requieren una consola elevada; un fallo debe registrarse, no
+- Ejecucion exclusivamente como administrador elevado, incluido el analisis
+  de capturas y los comandos publicos. Un fallo de fuente debe registrarse, no
   interpretarse como PASS ni como configuracion deshabilitada.
 - Modo de recoleccion `STANDARD`; `-Deep` esta expuesto, pero la diferenciacion
   completa por volumen/tipo de fuente sigue en desarrollo.
@@ -66,8 +67,8 @@ proteger secretos o evitar costes excesivos.
 
 ## Requisitos
 
-Windows 11 cliente, PowerShell 5.1, acceso a cmdlets locales de Windows;
-permisos de administrador recomendados para auditar mas fuentes. No se
+Windows 11 cliente, PowerShell 5.1, acceso a cmdlets locales de Windows y
+permisos de administrador elevados obligatorios. No se
 requiere acceso a Internet para escanear ni analizar JSON ya guardado.
 La prioridad actual es el mapeo NIST CSF 2.0; WinSec Baseline aun no incluye
 reglas activas.
@@ -82,6 +83,27 @@ automatico. Utilizar las politicas de ejecucion aprobadas en la organizacion.
 Import-Module .\WinSecAnalyzer.psm1 -Force
 .\run.ps1
 ```
+
+Desde una consola interactiva sin elevar, WinSec solicita autorizacion mediante
+UAC y relanza la aplicacion conservando los parametros y el directorio de trabajo.
+La invocacion original termina sin ejecutar collectors. Si ya esta elevado,
+continua sin solicitar permisos otra vez. Si cancelas o falla la elevacion,
+WinSec finaliza con un mensaje de error; no reintenta automaticamente.
+El mismo requisito se aplica a `winsec` y a todos los comandos cortos importados.
+
+Para tareas programadas o automatizacion, inicia PowerShell con un token ya
+elevado y usa `-NonInteractive`. WinSec no solicita UAC en este modo, con el
+host `-NonInteractive`, entrada/salida redirigida o un entorno CI detectado.
+Los hosts sin consola interactiva tambien requieren elevacion previa.
+
+```powershell
+.\run.ps1 -s system -NonInteractive
+```
+
+Sin elevacion previa, `run.ps1` devuelve el codigo 740; una cancelacion UAC
+devuelve 1223 y otros fallos devuelven un codigo distinto de cero.
+Los comandos importados generan un error terminante y establecen `$LASTEXITCODE`.
+El manifiesto conserva `elevated: true`, sin credenciales ni datos del token.
 
 ## Uso
 

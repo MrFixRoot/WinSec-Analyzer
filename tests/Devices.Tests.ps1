@@ -28,7 +28,7 @@ try {
             if ($script:rejectOS) { throw 'Synthetic unsupported OS.' }
             [pscustomobject]@{Edition='SYNTHETIC';Build=22000;Arch='SYNTHETIC';Caption='SYNTHETIC'}
         }
-        function Test-WinSecElevated {return $false}
+        function Test-WinSecElevated {return $true}
         function Get-CimInstance {
             param($ClassName,$ErrorAction)
             $script:queryOrder.Add($ClassName)
