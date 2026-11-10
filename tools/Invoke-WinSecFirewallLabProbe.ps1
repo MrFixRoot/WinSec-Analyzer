@@ -1,14 +1,15 @@
 # Aggregate local read-only lab probe. No snapshot writer or raw-record export.
 [CmdletBinding()]
-param([switch]$AuthorizedLab,[ValidateSet('Standard','Deep')][string]$Mode='Standard',
+param([switch]$AuthorizedLab,[string]$AuthorizedHost,[ValidateSet('Cold','Warm','Unspecified')][string]$SampleKind='Unspecified',[ValidateSet('Standard','Deep')][string]$Mode='Standard',
     [ValidateRange(1,50000)][int]$RuleLimit=25,[ValidateRange(1,300)][int]$TimeLimitSeconds=60,
     [Parameter(Mandatory)][string]$PackageRoot,[Parameter(Mandatory)][string]$Report)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $root 'WinSecAnalyzer.psm1') -Force -DisableNameChecking
+. (Join-Path $PSScriptRoot 'FirewallValidation.Helpers.ps1')
 try {
-    if (-not $AuthorizedLab) {throw 'LAB_AUTHORIZATION_REQUIRED'}
-    if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1 -or [IntPtr]::Size -ne 8) {throw 'LAB_REQUIRES_WINDOWS_POWERSHELL51_X64'}
+    Assert-WinSecFirewallLabHost -AuthorizedLab:$AuthorizedLab -AuthorizedHost $AuthorizedHost -CurrentHost $env:COMPUTERNAME
+    Assert-WinSecFirewallLabRuntime -Version $PSVersionTable.PSVersion -ProcessBitness ([IntPtr]::Size*8)
     $target=[IO.Path]::GetFullPath($Report)
     $repository=[IO.Path]::GetFullPath($root).TrimEnd('\')+'\'
     if ($target.StartsWith($repository,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetExtension($target) -ne '.json') {throw 'LIVE_REPORT_MUST_BE_JSON_OUTSIDE_REPOSITORY'}
@@ -48,6 +49,9 @@ try {
         $stores=New-Object 'System.Collections.Generic.List[object]'
         $operations=@{fwPorts='Ports';fwAddresses='Addresses';fwApplication='Application';fwService='Service'}
         foreach ($store in @('ActiveStore','PersistentStore')) {
+            $queryMeasurements=New-Object 'System.Collections.Generic.List[object]'
+            $associationLedger=New-Object 'System.Collections.Generic.List[object]'
+            $associationMs=0.0;$sizeEstimationMs=0.0
             $statistics=@{};$queryAttempts=0;$useTrace=$trace -and $store -eq 'ActiveStore'
             $filterKeys=@{};$filterKeyCollisions=0;$filterIdentityMissing=0
             foreach ($source in @('fwPorts','fwAddresses','fwApplication','fwService')) {$filterKeys[$source]=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)}
@@ -57,18 +61,18 @@ try {
             try {
                 try {
                 $queryAttempts++
-                $profiles=@(Invoke-WinSecFirewallReadOperation -Operation Profiles -PolicyStore $store -Stopwatch $watch -TimeLimitSeconds $timeLimit)
+                $profiles=@(Invoke-WinSecFirewallMeasuredRead -Operation Profiles -PolicyStore $store -Stopwatch $watch -TimeLimitSeconds $timeLimit -Measurements $queryMeasurements)
                 $profilesQueryStatus='SUCCEEDED';$profilesObserved=$profiles.Count
                 $group=@($layout.groups | Where-Object {$_.sourceId -eq 'fwProfiles'})[0]
                 $fields=@(Get-WinSecContractNames $group.fields)
                 foreach ($profile in $profiles) {
                     Add-WinSecFirewallTypeObservation $statistics 'fwProfiles' $profile $fields $knownBySource.fwProfiles
-                    $size=Get-WinSecFirewallPrimitiveSize $profile $fields
+                    $stage=[Diagnostics.Stopwatch]::StartNew();$size=Get-WinSecFirewallPrimitiveSize $profile $fields;$sizeEstimationMs+=$stage.Elapsed.TotalMilliseconds
                     $safeBytes+=$size.bytes;$omittedComplex+=$size.complexFieldsOmitted
                 }
                 } catch {$profilesQueryStatus='FAILED';$code='fwProfiles:'+(Get-WinSecFirewallFailureCode $_);if (-not $failures.ContainsKey($code)) {$failures[$code]=0};$failures[$code]++}
                 $queryAttempts++
-                $rules=@(Invoke-WinSecFirewallReadOperation -Operation Rules -PolicyStore $store -Trace:$useTrace -Stopwatch $watch -TimeLimitSeconds $timeLimit | Select-Object -First ($ruleLimit+1))
+                $rules=@(Invoke-WinSecFirewallMeasuredRead -Operation Rules -PolicyStore $store -Trace:$useTrace -Stopwatch $watch -TimeLimitSeconds $timeLimit -Measurements $queryMeasurements -MaximumResults ($ruleLimit+1))
                 $rulesQueryStatus='SUCCEEDED'
                 if ($rules.Count -gt $ruleLimit) {$limitState='ITEM_LIMIT'}
                 foreach ($rule in @($rules | Select-Object -First $ruleLimit)) {
@@ -77,7 +81,7 @@ try {
                     $group=@($layout.groups | Where-Object {$_.sourceId -eq 'fwRules'})[0]
                     $fields=@(Get-WinSecContractNames $group.fields)
                     Add-WinSecFirewallTypeObservation $statistics 'fwRules' $rule $fields $knownBySource.fwRules
-                    $size=Get-WinSecFirewallPrimitiveSize $rule $fields
+                    $stage=[Diagnostics.Stopwatch]::StartNew();$size=Get-WinSecFirewallPrimitiveSize $rule $fields;$sizeEstimationMs+=$stage.Elapsed.TotalMilliseconds
                     $safeBytes+=$size.bytes;$omittedComplex+=$size.complexFieldsOmitted
                     $row=@{key=(Get-WinSecFirewallNativeField $rule 'Name');values=@{policyStoreSourceType=(Get-WinSecFirewallNativeField $rule 'PolicyStoreSourceType');policyStoreSource=(Get-WinSecFirewallNativeField $rule 'PolicyStoreSource')}}
                     if ($row.values.policyStoreSourceType -and $row.values.policyStoreSource) {$originsKnown++}
@@ -89,11 +93,17 @@ try {
                         $operation=$operations[$source]
                         try {
                             $queryAttempts++
-                            $filters=@(Invoke-WinSecFirewallReadOperation -Operation $operation -PolicyStore $store -Rule $rule -Stopwatch $watch -TimeLimitSeconds $timeLimit)
+                            $forwardQueryIndex=$queryMeasurements.Count;$reverseQueryIndex=$null
+                            $filters=@(Invoke-WinSecFirewallMeasuredRead -Operation $operation -PolicyStore $store -Rule $rule -Stopwatch $watch -TimeLimitSeconds $timeLimit -Measurements $queryMeasurements)
                             $filtersObserved+=$filters.Count
                             $parents=@()
-                            if ($filters.Count -eq 1) {$queryAttempts++;$parents=@(Invoke-WinSecFirewallReadOperation -Operation ('Reverse'+$operation) -PolicyStore $store -Filter $filters[0] -Trace:$useTrace -Stopwatch $watch -TimeLimitSeconds $timeLimit)}
+                            if ($filters.Count -eq 1) {$queryAttempts++;$reverseQueryIndex=$queryMeasurements.Count;$parents=@(Invoke-WinSecFirewallMeasuredRead -Operation ('Reverse'+$operation) -PolicyStore $store -Filter $filters[0] -Trace:$useTrace -Stopwatch $watch -TimeLimitSeconds $timeLimit -Measurements $queryMeasurements)}
+                            $stage=[Diagnostics.Stopwatch]::StartNew()
                             $outcome=Get-WinSecFirewallAssociationResult -Rule $rule -Filters $filters -Parents $parents
+                            $associationMs+=$stage.Elapsed.TotalMilliseconds
+                            # Ordinal labels only: actual associations above come from the API,
+                            # never from these labels or a positional match between collections.
+                            [void]$associationLedger.Add(@{ruleOrdinal=($rulesObserved-1);source=$source;method='AssociatedNetFirewallRule';forwardQueryIndex=$forwardQueryIndex;reverseQueryIndex=$reverseQueryIndex;outcome=$outcome})
                             if (-not $associations.ContainsKey($outcome)) {$associations[$outcome]=0};$associations[$outcome]++
                             $group=@($layout.groups | Where-Object {$_.sourceId -eq $source})[0]
                             $fields=@(Get-WinSecContractNames $group.fields)
@@ -102,10 +112,13 @@ try {
                                 if (-not $nativeId) {$filterIdentityMissing++}
                                 elseif (-not $filterKeys[$source].Add([string]$nativeId)) {$filterKeyCollisions++}
                                 Add-WinSecFirewallTypeObservation $statistics $source $filter $fields $knownBySource[$source]
-                                $size=Get-WinSecFirewallPrimitiveSize $filter $fields
+                                $stage=[Diagnostics.Stopwatch]::StartNew();$size=Get-WinSecFirewallPrimitiveSize $filter $fields;$sizeEstimationMs+=$stage.Elapsed.TotalMilliseconds
                                 $safeBytes+=$size.bytes;$omittedComplex+=$size.complexFieldsOmitted
                             }
-                        } catch {$code=$source+':'+(Get-WinSecFirewallFailureCode $_);if (-not $failures.ContainsKey($code)) {$failures[$code]=0};$failures[$code]++}
+                        } catch {
+                            $code=$source+':'+(Get-WinSecFirewallFailureCode $_);if (-not $failures.ContainsKey($code)) {$failures[$code]=0};$failures[$code]++
+                            [void]$associationLedger.Add(@{ruleOrdinal=($rulesObserved-1);source=$source;method='AssociatedNetFirewallRule';forwardQueryIndex=$forwardQueryIndex;reverseQueryIndex=$reverseQueryIndex;outcome='ASSOCIATION_QUERY_FAILED';failureCode=$code})
+                        }
                     }
                     $process.Refresh();$sampledPeak=[Math]::Max($sampledPeak,$process.WorkingSet64)
                 }
@@ -116,10 +129,12 @@ try {
             $status='COMPLETED'
             if ($limitState -ne 'WITHIN_LIMIT' -or $failures.Count -gt 0 -or $identityCollisions -gt 0 -or $identityUnavailable -gt 0 -or $filterKeyCollisions -gt 0 -or $filterIdentityMissing -gt 0 -or $omittedComplex -gt 0 -or @($associations.Keys | Where-Object {$_ -ne 'API_ASSOCIATION_CONFIRMED'}).Count -gt 0) {$status='PARTIAL'}
             if ($profilesQueryStatus -eq 'FAILED' -and $rulesQueryStatus -eq 'FAILED') {$status='ERROR'}
-            [void]$stores.Add(@{policyStore=$store;mode=$mode;status=$status;sampleLimit=$ruleLimit;tracePolicyStore=$useTrace;nativeQueryAttempts=$queryAttempts;nativeTypeObservations=$statistics;profilesQueryStatus=$profilesQueryStatus;rulesQueryStatus=$rulesQueryStatus;profilesObserved=$profilesObserved;rulesObserved=$rulesObserved;filtersObserved=$filtersObserved;uniqueFiltersObserved=$uniqueFilters;filterKeyCollisions=$filterKeyCollisions;filterIdentityMissing=$filterIdentityMissing;totalRulesKnown=$null;originsReported=$originsKnown;identityCollisions=$identityCollisions;identityUnavailable=$identityUnavailable;associations=$associations;failures=$failures;limitState=$limitState;elapsedMs=$watch.Elapsed.TotalMilliseconds;workingSetBeforeBytes=$memoryBefore;workingSetAfterBytes=$process.WorkingSet64;sampledPeakWorkingSetBytes=$sampledPeak;estimatedAllowlistedLegacyJsonBytes=$safeBytes;complexFieldsOmittedFromEstimate=$omittedComplex;canonicalCaptureBytes=$null})
+            $stages=@{nativeQueries=@($queryMeasurements.ToArray());associationCheckMs=$associationMs;allowlistedSizeEstimationMs=$sizeEstimationMs;canonicalNormalizationMs=$null;canonicalValidationMs=$null;legacyProjectionMs=$null;canonicalSerializationMs=$null;canonicalProcessingState='NOT_IMPLEMENTED_NOT_RUN'}
+            [void]$stores.Add(@{policyStore=$store;mode=$mode;status=$status;stageTimings=$stages;associationLedger=@($associationLedger.ToArray());sampleLimit=$ruleLimit;tracePolicyStore=$useTrace;nativeQueryAttempts=$queryAttempts;nativeTypeObservations=$statistics;profilesQueryStatus=$profilesQueryStatus;rulesQueryStatus=$rulesQueryStatus;profilesObserved=$profilesObserved;rulesObserved=$rulesObserved;filtersObserved=$filtersObserved;uniqueFiltersObserved=$uniqueFilters;filterKeyCollisions=$filterKeyCollisions;filterIdentityMissing=$filterIdentityMissing;totalRulesKnown=$null;originsReported=$originsKnown;identityCollisions=$identityCollisions;identityUnavailable=$identityUnavailable;associations=$associations;failures=$failures;limitState=$limitState;elapsedMs=$watch.Elapsed.TotalMilliseconds;workingSetBeforeBytes=$memoryBefore;workingSetAfterBytes=$process.WorkingSet64;sampledPeakWorkingSetBytes=$sampledPeak;estimatedAllowlistedLegacyJsonBytes=$safeBytes;complexFieldsOmittedFromEstimate=$omittedComplex;canonicalCaptureBytes=$null})
         }
         return @{reportKind='FIREWALL_LAB_AGGREGATE';liveQueriesPerformed=$true;windowsValidatedPromotion=$false;writerActivated=$false;packageDigest=$package.Digest;powerShell=@{version=$PSVersionTable.PSVersion.ToString();edition=$PSVersionTable.PSEdition;processBitness=([IntPtr]::Size*8)};os=@{edition=$os.Edition;build=$os.Build;ubr=$os.UBR;displayVersion=$os.DisplayVersion;architecture=$os.Arch;installationType=$os.InstallationType;status=$os.Status;warningCount=@($os.Warnings).Count};elevated=$true;capabilities=$capabilities;measurements=@($stores.ToArray());limitations=@('Rule counts are observed bounded samples, not whole-host totals.','Timeout is cooperative between provider calls, not a hard cancellation.','Byte estimate sums primitive allowlisted legacy records in memory; it is not a measured canonical capture.','Process memory is sampled, not a continuously observed peak.','No rule names, addresses, program paths, IDs or policy-source values are exported.','Known enum tokens are counted; other representations are counted without exporting their values. Flag combinations require interpretation.')}
     } (Join-Path $PSScriptRoot 'FirewallValidation.Helpers.ps1') $PackageRoot $Mode $RuleLimit $TimeLimitSeconds
+    $result.sampleKind=$SampleKind;$result.generatedAtUtc=[datetime]::UtcNow.ToString('o');$result.authorization=@{explicitHostMatch=$true;scope='LOCAL_BOUNDED_READ_ONLY'}
     $parent=Split-Path -Parent $target
     if (-not (Test-Path -LiteralPath $parent)) {[void](New-Item -ItemType Directory -Path $parent)}
     $bytes=[Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $result -Depth 35)+[Environment]::NewLine)

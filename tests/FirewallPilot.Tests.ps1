@@ -72,6 +72,25 @@ Check ((ConvertTo-Json $stats -Depth 15 -Compress) -notmatch 'PRIVATE_SENTINEL')
 Add-WinSecFirewallTypeObservation $stats 'enum' ([pscustomobject]@{Action='FutureAction'}) @('Action') @{Action=@('Allow','Block')}
 Check ($stats.enum.fields.Action.otherRepresentations -eq 1) 'UNKNOWN_TOKEN_COUNTED_WITHOUT_LEAKING_VALUE'
 Check ((ConvertTo-Json $stats -Depth 15 -Compress) -notmatch 'FutureAction') 'UNKNOWN_TOKEN_VALUE_NOT_EXPORTED'
+Add-WinSecFirewallTypeObservation $stats 'nul' ([pscustomobject]@{Action=('Allow'+[char]0)}) @('Action') @{Action=@('Allow')}
+Check ($stats.nul.fields.Action.otherRepresentations -eq 1 -and $stats.nul.fields.Action.admittedTokensObserved.Count -eq 0) 'CONTROL_CHARACTER_IS_NOT_A_WHITELISTED_TOKEN'
+Check ($stats.test.fields.Ports.arrayMinLength -eq 1 -and $stats.test.fields.Ports.arrayMaxLength -eq 1 -and $stats.test.fields.Ports.arrayElementTypes['System.String'] -eq 1) 'ARRAY_SHAPE_OBSERVED_WITHOUT_VALUES'
+Add-WinSecFirewallTypeObservation $stats 'cim' ([pscustomobject]@{CimInstanceProperties=@([pscustomobject]@{Name='ExtraProperty';CimType='String';Value='PRIVATE_SENTINEL'})}) @()
+Check ($stats.cim.declaredCimTypes.ExtraProperty -eq 'String') 'EXTRA_CIM_DECLARED_TYPE_DISCOVERED'
+Check ((ConvertTo-Json $stats -Depth 15 -Compress) -notmatch 'PRIVATE_SENTINEL') 'CIM_EXTRA_VALUES_NOT_EXPORTED'
+foreach ($case in @(@{authorized=$false;expected='LAB_AUTHORIZATION_REQUIRED';host='SYNTHETIC'},@{authorized=$true;expected='EXPLICIT_AUTHORIZED_HOST_REQUIRED';host=''},@{authorized=$true;expected='AUTHORIZED_HOST_MISMATCH';host='OTHER'})) {
+    $rejected=$false;try {Assert-WinSecFirewallLabHost -AuthorizedLab:$case.authorized -AuthorizedHost $case.host -CurrentHost 'SYNTHETIC'} catch {$rejected=$_.Exception.Message -eq $case.expected}
+    Check $rejected $case.expected
+}
+Assert-WinSecFirewallLabHost -AuthorizedLab -AuthorizedHost 'synthetic' -CurrentHost 'SYNTHETIC'
+Check $true 'EXPLICIT_HOST_MATCH_CASE_INSENSITIVE'
+foreach ($case in @(@{version='7.6.9';bits=64},@{version='5.1';bits=32})) {
+    $rejected=$false
+    try {Assert-WinSecFirewallLabRuntime -Version $case.version -ProcessBitness $case.bits} catch {$rejected=$_.Exception.Message -like ('LAB_REQUIRES_WINDOWS_POWERSHELL51_X64: detected PowerShell '+$case.version+', '+$case.bits+'-bit*')}
+    Check $rejected ('RUNTIME_DIAGNOSTIC_'+$case.version+'_'+$case.bits)
+}
+Assert-WinSecFirewallLabRuntime -Version '5.1.22621.6133' -ProcessBitness 64
+Check $true 'WINDOWS_POWERSHELL51_X64_ACCEPTED'
 $size=Get-WinSecFirewallPrimitiveSize $record @('Name','Enabled','Empty','Ports','Future')
 Check ($size.bytes -gt 0 -and $size.complexFieldsOmitted -eq 1) 'COMPLEX_OBJECT_IS_NOT_SERIALIZED'
 $native=[uri]'https://example.invalid/SYNTHETIC'
@@ -96,6 +115,7 @@ Check (@($commands.CommandElements | Where-Object {$_.Extent.Text -match '^-(Cim
 $probe=Get-Content -LiteralPath (Join-Path $root 'tools/Invoke-WinSecFirewallLabProbe.ps1') -Raw
 Check ($probe.IndexOf('Initialize-WinSecExecution -NonInteractive') -lt $probe.IndexOf('$os=Assert-WinSecWindows11')) 'CENTRAL_ADMIN_GUARD_BEFORE_OS_QUERY'
 Check ($probe.IndexOf('$os=Assert-WinSecWindows11') -lt $probe.IndexOf('Get-Command')) 'WINDOWS11_GUARD_BEFORE_PROVIDER_DISCOVERY'
+Check ($probe.IndexOf('Assert-WinSecFirewallLabHost -AuthorizedLab:') -lt $probe.IndexOf('Initialize-WinSecExecution -NonInteractive')) 'EXPLICIT_HOST_GUARD_BEFORE_NATIVE_PREFLIGHT'
 
 # Execute the exact lab orchestration block with fake guards and providers.
 # Every source is replaced before the block can reach NetSecurity.
@@ -148,6 +168,7 @@ function Invoke-WinSecFirewallReadOperation {
         return @($r,$r)
     }
     if ($Operation -like 'Reverse*') {return $r}
+    if ($Operation -eq 'Ports' -and $script:ProbeScenario -eq 'FILTER_FAILURE') {throw [UnauthorizedAccessException]::new('PRIVATE_SENTINEL')}
     return [pscustomobject]@{InstanceID='PRIVATE_SENTINEL'}
 }
 '@
@@ -159,11 +180,17 @@ try {
     Check ($simulated.measurements[0].rulesObserved -eq 1 -and $simulated.measurements[0].limitState -eq 'ITEM_LIMIT') 'PROBE_BOUNDED_SAMPLE_DIAGNOSES_TRUNCATION'
     Check ($simulated.measurements[0].status -eq 'PARTIAL') 'PROBE_TRUNCATION_IS_PARTIAL'
     Check ($simulated.measurements[0].associations.API_ASSOCIATION_CONFIRMED -eq 4) 'PROBE_CHECKS_ALL_FOUR_REVERSE_ASSOCIATIONS'
+    Check ($simulated.measurements[0].stageTimings.nativeQueries.Count -eq 10) 'PER_QUERY_TIMING_INCLUDES_FORWARD_AND_REVERSE'
+    Check ($simulated.measurements[0].associationLedger.Count -eq 4 -and $simulated.measurements[0].associationLedger[0].forwardQueryIndex -eq 2 -and $simulated.measurements[0].associationLedger[0].reverseQueryIndex -eq 3) 'ASSOCIATION_LEDGER_LINKS_API_CALLS_WITHOUT_NATIVE_IDS'
+    Check ($null -eq $simulated.measurements[0].stageTimings.canonicalNormalizationMs -and $simulated.measurements[0].stageTimings.canonicalProcessingState -eq 'NOT_IMPLEMENTED_NOT_RUN') 'NO_FABRICATED_NORMALIZATION_TIMING'
     Check ($simulated.measurements[0].tracePolicyStore -and -not $simulated.measurements[1].tracePolicyStore) 'TRACE_ONLY_FOR_ACTIVE_STORE'
     Check ((ConvertTo-Json $simulated -Depth 35 -Compress) -notmatch 'PRIVATE_SENTINEL|PRIVATE_ORIGIN') 'PROBE_REPORT_REDACTS_NATIVE_IDENTIFIERS'
     $simulated=Invoke-SimulatedProbe $worker $temporary 'PROFILE_FAILURE'
     Check ($simulated.measurements[0].profilesQueryStatus -eq 'FAILED' -and $simulated.measurements[0].rulesObserved -eq 1) 'PROBE_PROFILE_FAILURE_DOES_NOT_DROP_RULES'
     Check ($simulated.measurements[0].failures['fwProfiles:ACCESS_DENIED'] -eq 1) 'PROBE_FAILURE_HAS_SOURCE_AND_SAFE_CODE'
+    Check ($simulated.measurements[0].stageTimings.nativeQueries[0].status -eq 'FAILED' -and $simulated.measurements[0].stageTimings.nativeQueries[0].failureCode -eq 'ACCESS_DENIED') 'FAILED_QUERY_TIMING_RETAINS_SAFE_DIAGNOSTIC'
+    $simulated=Invoke-SimulatedProbe $worker $temporary 'FILTER_FAILURE'
+    Check ($simulated.measurements[0].associationLedger[0].outcome -eq 'ASSOCIATION_QUERY_FAILED' -and $simulated.measurements[0].status -eq 'PARTIAL') 'FAILED_FILTER_ASSOCIATION_REMAINS_TRACEABLE'
     $simulated=Invoke-SimulatedProbe $worker $temporary 'EMPTY'
     Check ($simulated.measurements[0].status -eq 'COMPLETED' -and $simulated.measurements[0].rulesObserved -eq 0 -and $simulated.measurements[0].failures.Count -eq 0) 'PROBE_EMPTY_SUCCESS_IS_NOT_FAILED_QUERY'
     $simulated=Invoke-SimulatedProbe $worker $temporary 'ALL_FAILURE'

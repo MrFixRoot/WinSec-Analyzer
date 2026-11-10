@@ -1,4 +1,18 @@
 # Validation helpers only: never loaded by WinSec and never writes canonical evidence.
+function Assert-WinSecFirewallLabRuntime {
+    param([version]$Version,[int]$ProcessBitness)
+    if ($Version.Major -ne 5 -or $Version.Minor -ne 1 -or $ProcessBitness -ne 64) {
+        throw ('LAB_REQUIRES_WINDOWS_POWERSHELL51_X64: detected PowerShell '+$Version+', '+$ProcessBitness+'-bit process. From an elevated console, invoke Windows PowerShell 5.1 x64 explicitly (System32\WindowsPowerShell\v1.0\powershell.exe; Sysnative from a 32-bit process).')
+    }
+}
+
+function Assert-WinSecFirewallLabHost {
+    param([switch]$AuthorizedLab,[string]$AuthorizedHost,[string]$CurrentHost)
+    if (-not $AuthorizedLab) {throw 'LAB_AUTHORIZATION_REQUIRED'}
+    if ([string]::IsNullOrWhiteSpace($AuthorizedHost)) {throw 'EXPLICIT_AUTHORIZED_HOST_REQUIRED'}
+    if ([string]::IsNullOrWhiteSpace($CurrentHost) -or -not [string]::Equals($AuthorizedHost,$CurrentHost,[StringComparison]::OrdinalIgnoreCase)) {throw 'AUTHORIZED_HOST_MISMATCH'}
+}
+
 function Get-WinSecFirewallNativeField {
     param($Record,[string]$Name)
     if ($Record -is [System.Collections.IDictionary]) {return ,$Record[$Name]}
@@ -67,32 +81,58 @@ function Get-WinSecFirewallLimitState {
 
 function Add-WinSecFirewallTypeObservation {
     param($Statistics,[string]$Source,$Record,[string[]]$Fields,$KnownValues=@{})
-    if (-not $Statistics.ContainsKey($Source)) {$Statistics[$Source]=@{records=0;fields=@{};availablePropertyNames=@()}}
+    if (-not $Statistics.ContainsKey($Source)) {$Statistics[$Source]=@{records=0;fields=@{};availablePropertyNames=@();declaredCimTypes=@{}}}
     $stats=$Statistics[$Source];$stats.records++
     $stats.availablePropertyNames=@(@($stats.availablePropertyNames)+@(Get-WinSecFirewallNativeNames $Record) | Sort-Object -Unique)
+    $cimProperties=Get-WinSecFirewallNativeField $Record 'CimInstanceProperties'
+    # Metadata already attached to returned records, never ServerName or extra values.
+    foreach ($property in $cimProperties) {$stats.declaredCimTypes[[string]$property.Name]=[string]$property.CimType}
     foreach ($field in $Fields) {
-        if (-not $stats.fields.ContainsKey($field)) {$stats.fields[$field]=@{present=0;absent=0;null=0;clrTypes=@{};arrayItems=0;enumNames=@();undefinedEnumValues=0;admittedTokensObserved=@{};otherRepresentations=0}}
+        if (-not $stats.fields.ContainsKey($field)) {$stats.fields[$field]=@{present=0;absent=0;null=0;clrTypes=@{};arrayItems=0;arrayMinLength=$null;arrayMaxLength=$null;arrayRanks=@{};arrayElementTypes=@{};enumNames=@();undefinedEnumValues=0;admittedTokensObserved=@{};otherRepresentations=0}}
         $info=$stats.fields[$field]
         if (@(Get-WinSecFirewallNativeNames $Record) -cnotcontains $field) {$info.absent++;continue}
         $info.present++;$value=Get-WinSecFirewallNativeField $Record $field
         if ($null -eq $value) {$info.null++;continue}
         $type=$value.GetType().FullName
         if (-not $info.clrTypes.ContainsKey($type)) {$info.clrTypes[$type]=0};$info.clrTypes[$type]++
-        if ($value -is [array]) {$info.arrayItems+=$value.Count}
+        if ($value -is [array]) {
+            $info.arrayItems+=$value.Count
+            if ($null -eq $info.arrayMinLength -or $value.Count -lt $info.arrayMinLength) {$info.arrayMinLength=$value.Count}
+            if ($null -eq $info.arrayMaxLength -or $value.Count -gt $info.arrayMaxLength) {$info.arrayMaxLength=$value.Count}
+            $rank=[string]$value.Rank;if (-not $info.arrayRanks.ContainsKey($rank)) {$info.arrayRanks[$rank]=0};$info.arrayRanks[$rank]++
+            foreach ($item in $value) {
+                $elementType=if ($null -eq $item) {'NULL'} else {$item.GetType().FullName}
+                if (-not $info.arrayElementTypes.ContainsKey($elementType)) {$info.arrayElementTypes[$elementType]=0};$info.arrayElementTypes[$elementType]++
+            }
+        }
         if ($value -is [Enum]) {
             $info.enumNames=@([Enum]::GetNames($value.GetType()))
             if (-not [Enum]::IsDefined($value.GetType(),$value)) {$info.undefinedEnumValues++}
         }
         if ($KnownValues.ContainsKey($field)) {
             foreach ($item in @($value)) {
-                if (@($KnownValues[$field]) -ccontains [string]$item) {
-                    $token=[string]$item
+                $matches=@($KnownValues[$field] | Where-Object {[string]::Equals([string]$_,[string]$item,[StringComparison]::Ordinal)})
+                if ($matches.Count -gt 0) {
+                    $token=[string]$matches[0]
                     if (-not $info.admittedTokensObserved.ContainsKey($token)) {$info.admittedTokensObserved[$token]=0}
                     $info.admittedTokensObserved[$token]++
                 } else {$info.otherRepresentations++}
             }
         }
     }
+}
+
+function Invoke-WinSecFirewallMeasuredRead {
+    param([string]$Operation,[string]$PolicyStore,$Rule,$Filter,[switch]$Trace,
+        [Diagnostics.Stopwatch]$Stopwatch,[double]$TimeLimitSeconds,$Measurements,[int]$MaximumResults=0)
+    $timer=[Diagnostics.Stopwatch]::StartNew();$status='FAILED';$code=$null;$count=$null
+    try {
+        $arguments=@{Operation=$Operation;PolicyStore=$PolicyStore;Rule=$Rule;Filter=$Filter;Trace=$Trace;Stopwatch=$Stopwatch;TimeLimitSeconds=$TimeLimitSeconds}
+        if ($MaximumResults -gt 0) {$records=@(Invoke-WinSecFirewallReadOperation @arguments | Select-Object -First $MaximumResults)}
+        else {$records=@(Invoke-WinSecFirewallReadOperation @arguments)}
+        $count=$records.Count;$status='SUCCEEDED';return $records
+    } catch {$code=Get-WinSecFirewallFailureCode $_;throw}
+    finally {$timer.Stop();[void]$Measurements.Add(@{operation=$Operation;policyStore=$PolicyStore;elapsedMs=$timer.Elapsed.TotalMilliseconds;status=$status;returned=$count;failureCode=$code})}
 }
 
 function Invoke-WinSecFirewallReadOperation {
