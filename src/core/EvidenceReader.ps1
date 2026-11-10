@@ -13,14 +13,16 @@ function Get-WinSecHistoricalExecutionContext {
 }
 
 function ConvertTo-WinSecLegacyEvidence {
-    param($Document,$Manifest,$Package)
+    param($Document,$Manifest,$Package,$Index)
     $catalog=$Package.Catalogs[$Document.collector]
     $layouts=$Package.Documents['legacy-layouts.json']
     $layout=Get-WinSecContractField $layouts $Document.collector
     if ($null -eq $layout) {throw 'LEGACY_LAYOUT_MISSING'}
     if (@($layout.projectionBlockers).Count -gt 0) {throw 'LEGACY_PROJECTION_UNVERIFIED'}
+    if ($null -eq $Index) {$Index=New-WinSecEvidenceIndex $Package $Document.collector}
     $data=[ordered]@{}
     foreach ($group in $layout.groups) {
+        $fields=@(Get-WinSecContractNames $group.fields)
         $dataset=Get-WinSecContractField $Document.data $group.dataset
         $output=New-Object 'System.Collections.Generic.List[object]'
         $sourceSucceeded=$false
@@ -29,7 +31,17 @@ function ConvertTo-WinSecLegacyEvidence {
             if ($q.definitionId -eq $group.sourceId -and $q.status -in @('SUCCEEDED','PARTIAL')) {$sourceSucceeded=$true}
         }
         if (-not $sourceSucceeded) {continue}
+        $baseStates=@{}
+        foreach ($field in $fields) {
+            $mapping=Get-WinSecContractField $group.fields $field
+            if ($mapping.kind -ne 'PROPERTY') {continue}
+            $state=@{availability=$dataset.state.availability;quality=$(if ($dataset.state.quality -eq 'PARTIAL') {'COMPLETE'} else {$dataset.state.quality})}
+            $override=Get-WinSecContractField $dataset.fieldStates $mapping.propertyId
+            if ($null -ne $override) {foreach ($key in @(Get-WinSecContractNames $override)) {$state[$key]=Get-WinSecContractField $override $key}}
+            $baseStates[$mapping.propertyId]=$state
+        }
         foreach ($row in @($dataset.items)) {
+            $rowStateNames=@(Get-WinSecContractNames $row.fieldStates)
             $primary=Get-WinSecContractField $row 'sourceRef';if (-not $primary) {$primary=$dataset.sourceRef}
             $query=Get-WinSecContractField $Document.sourceRuns $primary
             # Existing consumers received ActiveStore. Local policy remains canonical only.
@@ -40,15 +52,15 @@ function ConvertTo-WinSecLegacyEvidence {
                 if ($associated.Count -eq 0) {continue}
             }
             $record=[ordered]@{}
-            foreach ($field in @(Get-WinSecContractNames $group.fields)) {
+            foreach ($field in $fields) {
                 $mapping=Get-WinSecContractField $group.fields $field
                 switch ($mapping.kind) {
                     'PROPERTY' {
-                        $property=@($catalog.properties | Where-Object {$_.id -ceq $mapping.propertyId})[0]
-                        $state=@{availability=$dataset.state.availability;quality=$(if ($dataset.state.quality -eq 'PARTIAL') {'COMPLETE'} else {$dataset.state.quality})}
-                        foreach ($map in @($dataset.fieldStates,$row.fieldStates)) {
-                            $override=Get-WinSecContractField $map $property.id
-                            if ($null -ne $override) {foreach ($key in @(Get-WinSecContractNames $override)) {$state[$key]=Get-WinSecContractField $override $key}}
+                        $property=$Index.ById[$mapping.propertyId]
+                        $state=$baseStates[$property.id]
+                        if ($rowStateNames -ccontains $property.id) {
+                            $override=Get-WinSecContractField $row.fieldStates $property.id
+                            if ($null -ne $override) {$state=$state.Clone();foreach ($key in @(Get-WinSecContractNames $override)) {$state[$key]=Get-WinSecContractField $override $key}}
                         }
                         if ($state.availability -ne 'COLLECTED' -or $state.quality -ne 'COMPLETE') {continue}
                         $value=Resolve-WinSecContractPointer $row $property.valuePointer
@@ -71,7 +83,7 @@ function ConvertTo-WinSecLegacyEvidence {
                     'ASR_ARRAY' {
                         $asr=Get-WinSecContractField $Document.data $mapping.dataset
                         $values=New-Object 'System.Collections.Generic.List[object]'
-                        $property=@($catalog.properties | Where-Object {$_.id -ceq $mapping.propertyId})[0]
+                        $property=$Index.ById[$mapping.propertyId]
                         if (@(Get-WinSecContractNames $asr.fieldStates) -ccontains 'windows.defender.asr.action') {throw 'LEGACY_ASR_PAIRING_UNAVAILABLE'}
                         foreach ($entry in @($asr.items)) {
                             $state=Get-WinSecContractField $entry.fieldStates 'windows.defender.asr.action'
@@ -122,8 +134,10 @@ function Read-WinSecEvidenceDocument {
     if (-not $ExpectedSha256) {throw 'CANONICAL_EVIDENCE_HASH_REQUIRED'}
     if (-not $PackageRoot) {throw 'PACKAGE_MISSING'}
     $package=Get-WinSecTechnicalPackage -Root $PackageRoot -CatalogRef $document.catalogRef
-    $result=Test-WinSecEvidenceContract $document $Manifest $package
+    $index=$null
+    if ($package.Catalogs.ContainsKey($document.collector)) {$index=New-WinSecEvidenceIndex $package $document.collector -IncludeSchema}
+    $result=Test-WinSecEvidenceContract $document $Manifest $package $index
     if (-not $result.valid) {throw 'CANONICAL_EVIDENCE_INVALID'}
     if ($View -eq 'Canonical') {return $document}
-    return (ConvertTo-WinSecLegacyEvidence $document $Manifest $package)
+    return (ConvertTo-WinSecLegacyEvidence $document $Manifest $package $index)
 }

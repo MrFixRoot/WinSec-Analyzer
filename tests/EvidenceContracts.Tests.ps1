@@ -8,7 +8,11 @@ $root=Split-Path -Parent $PSScriptRoot
 $temporary=Join-Path ([IO.Path]::GetTempPath()) ('winsec-contract-test-'+[guid]::NewGuid().ToString('N'))
 $cases=New-Object 'System.Collections.Generic.List[object]'
 function Check {param([bool]$Condition,[string]$Name) if (-not $Condition) {throw ('FAIL: '+$Name)};[void]$cases.Add(@{name=$Name;passed=$true})}
-function Clone {param($Value) return ((ConvertTo-Json -InputObject $Value -Depth 70) | ConvertFrom-Json)}
+function Clone {
+    param($Value)
+    $options=@{};if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) {$options.DateKind='String'}
+    return ((ConvertTo-Json -InputObject $Value -Depth 70) | ConvertFrom-Json @options)
+}
 try {
     $f=New-TechnicalFixture $temporary
     Check (Test-WinSecEvidenceContract $f.Document $f.Manifest $f.Package).valid 'VALID_SYNTHETIC_CONTRACT'

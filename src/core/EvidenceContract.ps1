@@ -8,9 +8,12 @@ function Get-WinSecContractNames {
 
 function Get-WinSecContractField {
     param($Value,[string]$Name)
-    if (@(Get-WinSecContractNames $Value) -ccontains $Name) {
-        if ($Value -is [System.Collections.IDictionary]) { return ,$Value[$Name] }
-        return ,$Value.PSObject.Properties[$Name].Value
+    if ($Value -is [System.Collections.IDictionary]) {
+        # IDictionary comparers vary. Preserve exact-case JSON names, including nulls.
+        foreach ($key in $Value.Keys) {if ($key -ceq $Name) {return ,$Value[$key]}}
+    } elseif ($Value -is [pscustomobject]) {
+        $property=$Value.PSObject.Properties[$Name]
+        if ($null -ne $property -and $property.Name -ceq $Name) {return ,$property.Value}
     }
     return $null
 }
@@ -33,8 +36,15 @@ function Resolve-WinSecContractPointer {
             if ($key -notmatch '^(0|[1-9][0-9]*)$' -or [long]$key -ge $Value.Count) {return [pscustomobject]@{Found=$false;Value=$null}}
             $Value=$Value[[int]$key];continue
         }
-        if (@(Get-WinSecContractNames $Value) -cnotcontains $key) { return [pscustomobject]@{Found=$false;Value=$null} }
-        $Value=Get-WinSecContractField $Value $key
+        if ($Value -is [System.Collections.IDictionary]) {
+            $matched=$false
+            foreach ($nativeKey in $Value.Keys) {if ($nativeKey -ceq $key) {$Value=$Value[$nativeKey];$matched=$true;break}}
+            if (-not $matched) {return [pscustomobject]@{Found=$false;Value=$null}}
+        } elseif ($Value -is [pscustomobject]) {
+            $property=$Value.PSObject.Properties[$key]
+            if ($null -eq $property -or $property.Name -cne $key) {return [pscustomobject]@{Found=$false;Value=$null}}
+            $Value=$property.Value
+        } else {return [pscustomobject]@{Found=$false;Value=$null}}
     }
     return [pscustomobject]@{Found=$true;Value=$Value}
 }
@@ -129,102 +139,62 @@ function Test-WinSecContractUtc {
 
 function Invoke-WinSecSchemaNode {
     param($Value,$Schema,[string]$SchemaFile,$Package,$Issues,[string]$Path='$',[int]$Depth=0)
-    if ($Depth -gt 80) { Add-WinSecContractIssue $Issues 'SCHEMA_DEPTH' $Path; return }
-    if ($Schema -is [bool]) { if (-not $Schema) {Add-WinSecContractIssue $Issues 'SCHEMA_FALSE' $Path}; return }
-    $allowed=@('$schema','$defs','$ref','title','description','type','properties','required','additionalProperties','propertyNames','minProperties','maxProperties','items','minItems','maxItems','uniqueItems','minLength','maxLength','minimum','maximum','pattern','format','enum','const','allOf','anyOf','oneOf','if','then','else','not','default','examples')
-    foreach ($keyword in @(Get-WinSecContractNames $Schema)) { if ($allowed -cnotcontains $keyword) { Add-WinSecContractIssue $Issues 'UNSUPPORTED_SCHEMA_KEYWORD' ($Path+'/'+$keyword); return } }
-    $ref=Get-WinSecContractField $Schema '$ref'
-    if ($ref) {
-        $parts=$ref.Split('#',2);$file=$SchemaFile
-        if ($parts[0]) {
-            if ($parts[0] -match '[:\\]' -or $parts[0].Contains('..')) { Add-WinSecContractIssue $Issues 'SCHEMA_REFERENCE_UNSAFE' $Path; return }
-            $dir=$SchemaFile.Substring(0,$SchemaFile.LastIndexOf('/')+1);$file=$dir+$parts[0]
-        }
-        if (-not $Package.Documents.ContainsKey($file)) { Add-WinSecContractIssue $Issues 'SCHEMA_REFERENCE_MISSING' $Path; return }
-        $target=Resolve-WinSecContractPointer $Package.Documents[$file] $(if ($parts.Count -gt 1) {'#'+$parts[1]} else {''})
-        if (-not $target.Found) { Add-WinSecContractIssue $Issues 'SCHEMA_REFERENCE_MISSING' $Path; return }
-        Invoke-WinSecSchemaNode $Value $target.Value $file $Package $Issues $Path ($Depth+1)
-    }
-    foreach ($branch in @('allOf','anyOf','oneOf')) {
-        $nodes=Get-WinSecContractField $Schema $branch
-        if ($null -eq $nodes) { continue }
-        $matches=0
-        foreach ($node in $nodes) {
-            $trial=New-Object 'System.Collections.Generic.List[object]'
-            Invoke-WinSecSchemaNode $Value $node $SchemaFile $Package $trial $Path ($Depth+1)
-            if ($trial.Count -eq 0) {$matches++}
-            if ($branch -eq 'allOf') {foreach ($issue in $trial) {[void]$Issues.Add($issue)}}
-        }
-        if (($branch -eq 'anyOf' -and $matches -eq 0) -or ($branch -eq 'oneOf' -and $matches -ne 1)) { Add-WinSecContractIssue $Issues ('SCHEMA_'+$branch.ToUpperInvariant()) $Path }
-    }
-    foreach ($test in @('if','not')) {
-        $node=Get-WinSecContractField $Schema $test
-        if ($null -eq $node) { continue }
-        $trial=New-Object 'System.Collections.Generic.List[object]'
-        Invoke-WinSecSchemaNode $Value $node $SchemaFile $Package $trial $Path ($Depth+1)
-        if ($test -eq 'not') {if ($trial.Count -eq 0) {Add-WinSecContractIssue $Issues 'SCHEMA_NOT' $Path}}
-        else {
-            $next=Get-WinSecContractField $Schema $(if ($trial.Count -eq 0) {'then'} else {'else'})
-            if ($null -ne $next) {Invoke-WinSecSchemaNode $Value $next $SchemaFile $Package $Issues $Path ($Depth+1)}
-        }
-    }
-    $types=Get-WinSecContractField $Schema 'type'
-    if ($null -ne $types) {
-        $ok=$false;foreach ($type in @($types)) {if (Test-WinSecContractType $Value $type) {$ok=$true}}
-        if (-not $ok) {Add-WinSecContractIssue $Issues 'SCHEMA_TYPE' $Path;return}
-    }
-    $encoded=$null
-    if (@(Get-WinSecContractNames $Schema) -ccontains 'const' -or @(Get-WinSecContractNames $Schema) -ccontains 'enum') {$encoded=ConvertTo-Json -InputObject $Value -Depth 80 -Compress}
-    if (@(Get-WinSecContractNames $Schema) -ccontains 'const') {
-        if ($encoded -cne (ConvertTo-Json -InputObject (Get-WinSecContractField $Schema 'const') -Depth 80 -Compress)) {Add-WinSecContractIssue $Issues 'SCHEMA_CONST' $Path}
-    }
-    $enum=Get-WinSecContractField $Schema 'enum'
-    if ($null -ne $enum) {
-        $ok=$false;foreach ($member in $enum) {if ($encoded -ceq (ConvertTo-Json -InputObject $member -Depth 80 -Compress)) {$ok=$true}}
-        if (-not $ok) {Add-WinSecContractIssue $Issues 'SCHEMA_ENUM' $Path}
-    }
-    if (Test-WinSecContractType $Value 'object') {
-        $names=@(Get-WinSecContractNames $Value);$properties=Get-WinSecContractField $Schema 'properties'
-        $min=Get-WinSecContractField $Schema 'minProperties';$max=Get-WinSecContractField $Schema 'maxProperties'
-        if (($null -ne $min -and $names.Count -lt $min) -or ($null -ne $max -and $names.Count -gt $max)) {Add-WinSecContractIssue $Issues 'SCHEMA_OBJECT_SIZE' $Path}
-        foreach ($required in (Get-WinSecContractField $Schema 'required')) {if ($null -ne $required -and $names -cnotcontains $required) {Add-WinSecContractIssue $Issues 'SCHEMA_REQUIRED' ($Path+'/'+$required)}}
-        foreach ($name in $names) {
-            $propertyNames=Get-WinSecContractField $Schema 'propertyNames'
-            if ($null -ne $propertyNames) {Invoke-WinSecSchemaNode $name $propertyNames $SchemaFile $Package $Issues ($Path+'/'+$name) ($Depth+1)}
-            if (@(Get-WinSecContractNames $properties) -ccontains $name) {Invoke-WinSecSchemaNode (Get-WinSecContractField $Value $name) (Get-WinSecContractField $properties $name) $SchemaFile $Package $Issues ($Path+'/'+$name) ($Depth+1)}
-            elseif (@(Get-WinSecContractNames $Schema) -ccontains 'additionalProperties') {Invoke-WinSecSchemaNode (Get-WinSecContractField $Value $name) (Get-WinSecContractField $Schema 'additionalProperties') $SchemaFile $Package $Issues ($Path+'/'+$name) ($Depth+1)}
-        }
-    }
-    if (Test-WinSecContractType $Value 'array') {
-        foreach ($pair in @(@('minItems',-1),@('maxItems',1))) {
-            $bound=Get-WinSecContractField $Schema $pair[0]
-            if ($null -ne $bound -and (($pair[1] -eq -1 -and $Value.Count -lt $bound) -or ($pair[1] -eq 1 -and $Value.Count -gt $bound))) {Add-WinSecContractIssue $Issues 'SCHEMA_ARRAY_SIZE' $Path}
-        }
-        $seen=@{};for ($i=0;$i -lt $Value.Count;$i++) {
-            $node=Get-WinSecContractField $Schema 'items';if ($null -ne $node) {Invoke-WinSecSchemaNode $Value[$i] $node $SchemaFile $Package $Issues ($Path+'/'+$i) ($Depth+1)}
-            if ((Get-WinSecContractField $Schema 'uniqueItems') -eq $true) {$key=ConvertTo-Json -InputObject $Value[$i] -Depth 80 -Compress;if ($seen.ContainsKey($key)) {Add-WinSecContractIssue $Issues 'SCHEMA_UNIQUE_ITEMS' $Path};$seen[$key]=$true}
-        }
-    }
-    if ($Value -is [string]) {
-        $min=Get-WinSecContractField $Schema 'minLength';$max=Get-WinSecContractField $Schema 'maxLength';$pattern=Get-WinSecContractField $Schema 'pattern'
-        if (($null -ne $min -and $Value.Length -lt $min) -or ($null -ne $max -and $Value.Length -gt $max)) {Add-WinSecContractIssue $Issues 'SCHEMA_STRING_SIZE' $Path}
-        if ($pattern -and -not [regex]::IsMatch($Value,$pattern,[Text.RegularExpressions.RegexOptions]::CultureInvariant,[timespan]::FromSeconds(1))) {Add-WinSecContractIssue $Issues 'SCHEMA_PATTERN' $Path}
-        $format=Get-WinSecContractField $Schema 'format'
-        if ($format -and ($format -ne 'date-time' -or -not (Test-WinSecContractUtc $Value))) {Add-WinSecContractIssue $Issues 'SCHEMA_FORMAT' $Path}
-    }
-    if (Test-WinSecContractType $Value 'number') {
-        $min=Get-WinSecContractField $Schema 'minimum';$max=Get-WinSecContractField $Schema 'maximum'
-        if (($null -ne $min -and [decimal]$Value -lt [decimal]$min) -or ($null -ne $max -and [decimal]$Value -gt [decimal]$max)) {Add-WinSecContractIssue $Issues 'SCHEMA_NUMBER_RANGE' $Path}
-    }
+    $plan=New-WinSecSchemaPlan $Schema $SchemaFile $Package '!runtime-root'
+    Invoke-WinSecSchemaPlanNode $Value $plan $Issues $Path $Depth
 }
 
 function Test-WinSecEvidenceStructure {
-    param($Document,$Package)
+    param($Document,$Package,$Index)
     $issues=New-Object 'System.Collections.Generic.List[object]'
     $file='schemas/'+[string]$Document.collector+'.schema.json'
     if (-not $Package.Documents.ContainsKey($file)) {Add-WinSecContractIssue $issues 'SCHEMA_MISSING' '$'}
+    elseif ($null -ne $Index -and $Index.SchemaFile -ceq $file) {Invoke-WinSecSchemaPlanNode $Document $Index.SchemaPlan $issues}
     else {Invoke-WinSecSchemaNode $Document $Package.Documents[$file] $file $Package $issues}
     return [pscustomobject]@{valid=($issues.Count -eq 0);profile='WINSEC_SCHEMA_SUBSET_1';errors=@($issues.ToArray() | Sort-Object path,code -CaseSensitive -Culture 'en-US')}
+}
+
+function New-WinSecEvidenceIndex {
+    param($Package,[string]$Collector,[switch]$IncludeSchema)
+    $catalog=$Package.Catalogs[$Collector]
+    $byId=New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    $byDataset=New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    $pointers=New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    $sources=New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    $known=New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    $remainder=New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    foreach ($property in $catalog.properties) {
+        $byId.Add($property.id,$property)
+        if (-not $byDataset.ContainsKey($property.datasetPointer)) {
+            $byDataset.Add($property.datasetPointer,(New-Object 'System.Collections.Generic.List[object]'))
+            $pointers.Add($property.datasetPointer,(New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)))
+        }
+        [void]$byDataset[$property.datasetPointer].Add($property)
+        [void]$pointers[$property.datasetPointer].Add($property.valuePointer)
+        $ids=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($source in $property.sources) {[void]$ids.Add($source.definitionId)}
+        $sources.Add($property.id,$ids)
+        if ($null -ne $property.admittedValues.known) {
+            $strings=@($property.admittedValues.known | Where-Object {$_ -isnot [string] -or -not [regex]::IsMatch([string]$_,'\A[A-Za-z0-9]*\z')}).Count -eq 0
+            $tokens=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+            $encoded=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::InvariantCulture)
+            foreach ($value in $property.admittedValues.known) {
+                if ($strings) {[void]$tokens.Add($value)}
+                [void]$encoded.Add((ConvertTo-Json -InputObject $value -Compress))
+            }
+            $known.Add($property.id,@{Strings=$strings;Tokens=$tokens;Encoded=$encoded})
+        }
+    }
+    $entries=Get-WinSecContractField $catalog 'legacyRemainder'
+    foreach ($entry in $entries) {
+        if (-not $remainder.ContainsKey($entry.sourceId)) {$remainder.Add($entry.sourceId,(New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)))}
+        [void]$remainder[$entry.sourceId].Add($entry.nativeProperty)
+    }
+    $file='schemas/'+$Collector+'.schema.json';$plan=$null;$manifestPlan=$null
+    if ($IncludeSchema) {
+        if ($Package.Documents.ContainsKey($file)) {$plan=New-WinSecSchemaPlan $Package.Documents[$file] $file $Package}
+        if ($Package.Documents.ContainsKey('schemas/manifest-context.schema.json')) {$manifestPlan=New-WinSecSchemaPlan $Package.Documents['schemas/manifest-context.schema.json'] 'schemas/manifest-context.schema.json' $Package}
+    }
+    return [pscustomobject]@{ById=$byId;ByDataset=$byDataset;Pointers=$pointers;Sources=$sources;Known=$known;Remainder=$remainder;SchemaFile=$file;SchemaPlan=$plan;ManifestPlan=$manifestPlan}
 }
 
 function ConvertTo-WinSecOrderedContractValue {
@@ -268,5 +238,143 @@ function Assert-WinSecPackageTypeAgreement {
             $actualJson=ConvertTo-Json -InputObject (ConvertTo-WinSecOrderedContractValue $actual) -Depth 60 -Compress
             if ($expectedJson -cne $actualJson) {throw 'PACKAGE_SCHEMA_DRIFT'}
         }
+    }
+}
+
+# Plans live for one validation/read operation only. Never cache untrusted values,
+# results, or a mutable package globally; the next call rebuilds from its schemas.
+function New-WinSecSchemaPlan {
+    param($Schema,[string]$SchemaFile,$Package,[string]$Pointer='', $Nodes)
+    if ($null -eq $Nodes) {$Nodes=New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)}
+    $key=$SchemaFile+'#'+$Pointer
+    if ($Nodes.ContainsKey($key)) {return $Nodes[$key]}
+    $plan=[pscustomobject]@{Boolean=$null;Unsupported=$null;Reference=$null;ReferenceError=$null;Branches=@{};Condition=$null;Then=$null;Else=$null;Not=$null;Types=$null;HasConst=$false;Const=$null;ConstJson=$null;Enum=$null;EnumStrings=$false;Properties=(New-Object 'System.Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal));Required=@();HasAdditional=$false;Additional=$null;PropertyNames=$null;Items=$null;Unique=$false;MinProperties=$null;MaxProperties=$null;MinItems=$null;MaxItems=$null;MinLength=$null;MaxLength=$null;Minimum=$null;Maximum=$null;Pattern=$null;Format=$null}
+    $plan | Add-Member -NotePropertyMembers @{Ready=$false;Schema=$Schema;SchemaFile=$SchemaFile;Package=$Package;Pointer=$Pointer;Nodes=$Nodes;ConstSimple=$false;EnumEncoded=$null}
+    $Nodes.Add($key,$plan)
+    return $plan
+}
+
+function Initialize-WinSecSchemaPlan {
+    param($Plan)
+    if ($Plan.Ready) {return}
+    $Plan.Ready=$true
+    $Schema=$Plan.Schema;$SchemaFile=$Plan.SchemaFile;$Package=$Plan.Package;$Pointer=$Plan.Pointer;$Nodes=$Plan.Nodes
+    if ($Schema -is [bool]) {$plan.Boolean=$Schema;return $plan}
+    $allowed=@('$schema','$defs','$ref','title','description','type','properties','required','additionalProperties','propertyNames','minProperties','maxProperties','items','minItems','maxItems','uniqueItems','minLength','maxLength','minimum','maximum','pattern','format','enum','const','allOf','anyOf','oneOf','if','then','else','not','default','examples')
+    $names=@(Get-WinSecContractNames $Schema)
+    foreach ($name in $names) {if ($allowed -cnotcontains $name) {$plan.Unsupported=$name;return $plan}}
+    $ref=Get-WinSecContractField $Schema '$ref'
+    if ($ref) {
+        $parts=$ref.Split('#',2);$file=$SchemaFile
+        if ($parts[0]) {
+            if ($parts[0] -match '[:\\]' -or $parts[0].Contains('..')) {$plan.ReferenceError='SCHEMA_REFERENCE_UNSAFE';return $plan}
+            $file=$SchemaFile.Substring(0,$SchemaFile.LastIndexOf('/')+1)+$parts[0]
+        }
+        if (-not $Package.Documents.ContainsKey($file)) {$plan.ReferenceError='SCHEMA_REFERENCE_MISSING';return $plan}
+        $referencePointer=if ($parts.Count -gt 1) {$parts[1]} else {''}
+        $target=Resolve-WinSecContractPointer $Package.Documents[$file] $referencePointer
+        if (-not $target.Found) {$plan.ReferenceError='SCHEMA_REFERENCE_MISSING';return $plan}
+        $plan.Reference=New-WinSecSchemaPlan $target.Value $file $Package $referencePointer $Nodes
+    }
+    foreach ($branch in @('allOf','anyOf','oneOf')) {
+        $children=Get-WinSecContractField $Schema $branch
+        if ($null -eq $children) {continue}
+        $compiled=New-Object 'System.Collections.Generic.List[object]';$i=0
+        foreach ($child in $children) {[void]$compiled.Add((New-WinSecSchemaPlan $child $SchemaFile $Package ($Pointer+'/'+$branch+'/'+$i) $Nodes));$i++}
+        $plan.Branches[$branch]=@($compiled.ToArray())
+    }
+    foreach ($pair in @(@('if','Condition'),@('then','Then'),@('else','Else'),@('not','Not'),@('additionalProperties','Additional'),@('propertyNames','PropertyNames'),@('items','Items'))) {
+        $child=Get-WinSecContractField $Schema $pair[0]
+        if ($null -ne $child) {$plan.($pair[1])=New-WinSecSchemaPlan $child $SchemaFile $Package ($Pointer+'/'+$pair[0]) $Nodes}
+    }
+    $plan.Types=Get-WinSecContractField $Schema 'type';$plan.Required=Get-WinSecContractField $Schema 'required'
+    $plan.HasConst=$names -ccontains 'const';$plan.Const=Get-WinSecContractField $Schema 'const'
+    if ($plan.HasConst) {$plan.ConstJson=ConvertTo-Json -InputObject $plan.Const -Depth 80 -Compress;$plan.ConstSimple=$plan.Const -is [string] -and [regex]::IsMatch([string]$plan.Const,'\A[A-Za-z0-9]*\z')}
+    $enum=Get-WinSecContractField $Schema 'enum'
+    if ($null -ne $enum) {
+        $plan.EnumStrings=@($enum | Where-Object {$_ -isnot [string] -or -not [regex]::IsMatch([string]$_,'\A[A-Za-z0-9]*\z')}).Count -eq 0
+        $plan.Enum=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        $plan.EnumEncoded=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::InvariantCulture)
+        foreach ($member in $enum) {
+            if ($plan.EnumStrings) {[void]$plan.Enum.Add($member)}
+            [void]$plan.EnumEncoded.Add((ConvertTo-Json -InputObject $member -Depth 80 -Compress))
+        }
+    }
+    $properties=Get-WinSecContractField $Schema 'properties'
+    foreach ($name in @(Get-WinSecContractNames $properties)) {
+        $escaped=$name.Replace('~','~0').Replace('/','~1')
+        $plan.Properties.Add($name,(New-WinSecSchemaPlan (Get-WinSecContractField $properties $name) $SchemaFile $Package ($Pointer+'/properties/'+$escaped) $Nodes))
+    }
+    $plan.HasAdditional=$names -ccontains 'additionalProperties';$plan.Unique=(Get-WinSecContractField $Schema 'uniqueItems') -eq $true
+    foreach ($name in @('minProperties','maxProperties','minItems','maxItems','minLength','maxLength','minimum','maximum','pattern','format')) {$plan.$name=Get-WinSecContractField $Schema $name}
+    return $plan
+}
+
+function Invoke-WinSecSchemaPlanNode {
+    param($Value,$Plan,$Issues,[string]$Path='$',[int]$Depth=0)
+    if ($Depth -gt 80) {Add-WinSecContractIssue $Issues 'SCHEMA_DEPTH' $Path;return}
+    if (-not $Plan.Ready) {[void](Initialize-WinSecSchemaPlan $Plan)}
+    if ($null -ne $Plan.Boolean) {if (-not $Plan.Boolean) {Add-WinSecContractIssue $Issues 'SCHEMA_FALSE' $Path};return}
+    if ($null -ne $Plan.Unsupported) {Add-WinSecContractIssue $Issues 'UNSUPPORTED_SCHEMA_KEYWORD' ($Path+'/'+$Plan.Unsupported);return}
+    if ($Plan.ReferenceError) {Add-WinSecContractIssue $Issues $Plan.ReferenceError $Path;return}
+    if ($null -ne $Plan.Reference) {Invoke-WinSecSchemaPlanNode $Value $Plan.Reference $Issues $Path ($Depth+1)}
+    foreach ($branch in @('allOf','anyOf','oneOf')) {
+        if (-not $Plan.Branches.ContainsKey($branch)) {continue}
+        $matches=0
+        foreach ($node in $Plan.Branches[$branch]) {
+            $trial=New-Object 'System.Collections.Generic.List[object]'
+            Invoke-WinSecSchemaPlanNode $Value $node $trial $Path ($Depth+1)
+            if ($trial.Count -eq 0) {$matches++}
+            if ($branch -eq 'allOf') {foreach ($issue in $trial) {[void]$Issues.Add($issue)}}
+        }
+        if (($branch -eq 'anyOf' -and $matches -eq 0) -or ($branch -eq 'oneOf' -and $matches -ne 1)) {Add-WinSecContractIssue $Issues ('SCHEMA_'+$branch.ToUpperInvariant()) $Path}
+    }
+    foreach ($test in @('Condition','Not')) {
+        $node=$Plan.$test;if ($null -eq $node) {continue}
+        $trial=New-Object 'System.Collections.Generic.List[object]';Invoke-WinSecSchemaPlanNode $Value $node $trial $Path ($Depth+1)
+        if ($test -eq 'Not') {if ($trial.Count -eq 0) {Add-WinSecContractIssue $Issues 'SCHEMA_NOT' $Path}}
+        else {$next=if ($trial.Count -eq 0) {$Plan.Then} else {$Plan.Else};if ($null -ne $next) {Invoke-WinSecSchemaPlanNode $Value $next $Issues $Path ($Depth+1)}}
+    }
+    if ($null -ne $Plan.Types) {
+        $ok=$false;foreach ($type in @($Plan.Types)) {if (Test-WinSecContractType $Value $type) {$ok=$true}}
+        if (-not $ok) {Add-WinSecContractIssue $Issues 'SCHEMA_TYPE' $Path;return}
+    }
+    $encoded=$null
+    if ($Plan.HasConst) {
+        if ($Plan.ConstSimple -and $Value -is [string] -and [regex]::IsMatch($Value,'\A[A-Za-z0-9]*\z')) {$ok=$Value -ceq $Plan.Const}
+        else {$encoded=ConvertTo-Json -InputObject $Value -Depth 80 -Compress;$ok=$encoded -ceq $Plan.ConstJson}
+        if (-not $ok) {Add-WinSecContractIssue $Issues 'SCHEMA_CONST' $Path}
+    }
+    if ($null -ne $Plan.Enum) {
+        if ($Plan.EnumStrings -and $Value -is [string] -and [regex]::IsMatch($Value,'\A[A-Za-z0-9]*\z')) {$ok=$Plan.Enum.Contains($Value)}
+        else {if ($null -eq $encoded) {$encoded=ConvertTo-Json -InputObject $Value -Depth 80 -Compress};$ok=$Plan.EnumEncoded.Contains($encoded)}
+        if (-not $ok) {Add-WinSecContractIssue $Issues 'SCHEMA_ENUM' $Path}
+    }
+    if ($Value -is [System.Collections.IDictionary] -or $Value -is [pscustomobject]) {
+        $names=@(Get-WinSecContractNames $Value)
+        if (($null -ne $Plan.MinProperties -and $names.Count -lt $Plan.MinProperties) -or ($null -ne $Plan.MaxProperties -and $names.Count -gt $Plan.MaxProperties)) {Add-WinSecContractIssue $Issues 'SCHEMA_OBJECT_SIZE' $Path}
+        foreach ($required in $Plan.Required) {if ($null -ne $required -and $names -cnotcontains $required) {Add-WinSecContractIssue $Issues 'SCHEMA_REQUIRED' ($Path+'/'+$required)}}
+        foreach ($name in $names) {
+            if ($null -ne $Plan.PropertyNames) {Invoke-WinSecSchemaPlanNode $name $Plan.PropertyNames $Issues ($Path+'/'+$name) ($Depth+1)}
+            if ($Plan.Properties.ContainsKey($name)) {Invoke-WinSecSchemaPlanNode (Get-WinSecContractField $Value $name) $Plan.Properties[$name] $Issues ($Path+'/'+$name) ($Depth+1)}
+            elseif ($Plan.HasAdditional -and $null -ne $Plan.Additional) {Invoke-WinSecSchemaPlanNode (Get-WinSecContractField $Value $name) $Plan.Additional $Issues ($Path+'/'+$name) ($Depth+1)}
+        }
+    }
+    if ($Value -is [array] -or $Value -is [System.Collections.IList]) {
+        if ($null -ne $Plan.MinItems -and $Value.Count -lt $Plan.MinItems) {Add-WinSecContractIssue $Issues 'SCHEMA_ARRAY_SIZE' $Path}
+        if ($null -ne $Plan.MaxItems -and $Value.Count -gt $Plan.MaxItems) {Add-WinSecContractIssue $Issues 'SCHEMA_ARRAY_SIZE' $Path}
+        $seen=@{}
+        for ($i=0;$i -lt $Value.Count;$i++) {
+            if ($null -ne $Plan.Items) {Invoke-WinSecSchemaPlanNode $Value[$i] $Plan.Items $Issues ($Path+'/'+$i) ($Depth+1)}
+            if ($Plan.Unique) {$key=ConvertTo-Json -InputObject $Value[$i] -Depth 80 -Compress;if ($seen.ContainsKey($key)) {Add-WinSecContractIssue $Issues 'SCHEMA_UNIQUE_ITEMS' $Path};$seen[$key]=$true}
+        }
+    }
+    if ($Value -is [string]) {
+        if (($null -ne $Plan.MinLength -and $Value.Length -lt $Plan.MinLength) -or ($null -ne $Plan.MaxLength -and $Value.Length -gt $Plan.MaxLength)) {Add-WinSecContractIssue $Issues 'SCHEMA_STRING_SIZE' $Path}
+        if ($Plan.Pattern -and -not [regex]::IsMatch($Value,$Plan.Pattern,[Text.RegularExpressions.RegexOptions]::CultureInvariant,[timespan]::FromSeconds(1))) {Add-WinSecContractIssue $Issues 'SCHEMA_PATTERN' $Path}
+        if ($Plan.Format -and ($Plan.Format -ne 'date-time' -or -not (Test-WinSecContractUtc $Value))) {Add-WinSecContractIssue $Issues 'SCHEMA_FORMAT' $Path}
+    }
+    if ($Value -is [ValueType] -and (Test-WinSecContractType $Value 'number')) {
+        if (($null -ne $Plan.Minimum -and [decimal]$Value -lt [decimal]$Plan.Minimum) -or ($null -ne $Plan.Maximum -and [decimal]$Value -gt [decimal]$Plan.Maximum)) {Add-WinSecContractIssue $Issues 'SCHEMA_NUMBER_RANGE' $Path}
     }
 }

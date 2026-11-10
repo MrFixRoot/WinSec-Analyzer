@@ -21,19 +21,22 @@ function Test-WinSecSensitiveContractData {
     if ($Value -is [string]) {
         $patterns=@('(?i)[a-z][a-z0-9+.-]*://[^/\s]+:[^/@\s]+@','(?i)\b(password|passwd|pwd|token|secret)\s*[=:]\s*\S+','\b(?:\d{6}-){7}\d{6}\b','-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')
         foreach ($pattern in $patterns) {if ([regex]::IsMatch($Value,$pattern)) {Add-WinSecContractIssue $Issues 'SENSITIVE_VALUE' $Path;break}}
-    } elseif (Test-WinSecContractType $Value 'object') {
-        foreach ($name in @(Get-WinSecContractNames $Value)) {
-            if ($name -eq 'extensions' -and @(Get-WinSecContractNames (Get-WinSecContractField $Value $name)).Count -gt 0) {Add-WinSecContractIssue $Issues 'UNAUTHORIZED_EXTENSION' ($Path+'/'+$name)}
+    } elseif ($Value -is [System.Collections.IDictionary] -or $Value -is [pscustomobject]) {
+        $dictionary=$Value -is [System.Collections.IDictionary]
+        $entries=if ($dictionary) {$Value.GetEnumerator()} else {$Value.PSObject.Properties}
+        foreach ($entry in $entries) {
+            $name=if ($dictionary) {$entry.Key} else {$entry.Name};$child=$entry.Value
+            if ($name -eq 'extensions' -and @(Get-WinSecContractNames $child).Count -gt 0) {Add-WinSecContractIssue $Issues 'UNAUTHORIZED_EXTENSION' ($Path+'/'+$name)}
             if ($name -match '^(password|passwd|pwd|token|accessToken|refreshToken|privateKey|recoveryKey|credentialHash|ntlmHash)$') {Add-WinSecContractIssue $Issues 'SENSITIVE_FIELD' ($Path+'/'+$name)}
-            Test-WinSecSensitiveContractData (Get-WinSecContractField $Value $name) $Issues ($Path+'/'+$name) ($Depth+1)
+            Test-WinSecSensitiveContractData $child $Issues ($Path+'/'+$name) ($Depth+1)
         }
-    } elseif (Test-WinSecContractType $Value 'array') {
+    } elseif ($Value -is [array] -or $Value -is [System.Collections.IList]) {
         for ($i=0;$i -lt $Value.Count;$i++) {Test-WinSecSensitiveContractData $Value[$i] $Issues ($Path+'/'+$i) ($Depth+1)}
     }
 }
 
 function Test-WinSecEvidenceSemantics {
-    param($Document,$Manifest,$Package)
+    param($Document,$Manifest,$Package,$Index)
     $issues=New-Object 'System.Collections.Generic.List[object]'
     try {
         if ($Document.runId -cne $Manifest.runId) {Add-WinSecContractIssue $issues 'CROSS_RUN_CONTEXT' '$/runId'}
@@ -48,6 +51,7 @@ function Test-WinSecEvidenceSemantics {
             $Document.catalogRef.id -cne $Package.Release.id -or $Document.catalogRef.version -cne $Package.Release.version) {Add-WinSecContractIssue $issues 'PACKAGE_DIGEST_MISMATCH' '$/catalogRef'}
         if (-not $Package.Catalogs.ContainsKey($Document.collector)) {Add-WinSecContractIssue $issues 'COLLECTOR_NOT_CATALOGED' '$/collector';throw 'STOP'}
         $catalog=$Package.Catalogs[$Document.collector]
+        if ($null -eq $Index) {$Index=New-WinSecEvidenceIndex $Package $Document.collector}
         if ($Document.contractRef.id -cne $catalog.collectorId -or $Document.contractRef.version -cne $catalog.contractVersion) {Add-WinSecContractIssue $issues 'CONTRACT_VERSION_MISMATCH' '$/contractRef'}
         $queries=$Document.sourceRuns;$qnames=@(Get-WinSecContractNames $queries);$scopes=Get-WinSecContractField $Manifest 'scopes'
         $scopeIds=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
@@ -100,9 +104,18 @@ function Test-WinSecEvidenceSemantics {
         }
         foreach ($name in @(Get-WinSecContractNames $Document.data)) {
             $ds=Get-WinSecContractField $Document.data $name;$path='$/data/'+$name
-            $properties=@($catalog.properties | Where-Object {$_.datasetPointer -ceq ('/data/'+$name+'/items')})
+            $datasetPointer='/data/'+$name+'/items'
+            $properties=@();if ($Index.ByDataset.ContainsKey($datasetPointer)) {$properties=@($Index.ByDataset[$datasetPointer].ToArray())}
             if ($properties.Count -eq 0) {Add-WinSecContractIssue $issues 'UNCATALOGED_DATASET' $path;continue}
             $propertyIds=@($properties | ForEach-Object {$_.id})
+            $baseStates=@{};$datasetSources=@{};$datasetSourceNames=@(Get-WinSecContractNames $ds.fieldSources)
+            foreach ($property in $properties) {
+                $state=@{availability=$ds.state.availability;quality=$(if ($ds.state.quality -eq 'PARTIAL') {'COMPLETE'} else {$ds.state.quality})}
+                $override=Get-WinSecContractField $ds.fieldStates $property.id
+                if ($null -ne $override) {foreach ($field in @(Get-WinSecContractNames $override)) {$state[$field]=Get-WinSecContractField $override $field}}
+                $baseStates[$property.id]=$state
+                if ($datasetSourceNames -ccontains $property.id) {$datasetSources[$property.id]=Get-WinSecContractField $ds.fieldSources $property.id}
+            }
             foreach ($map in @($ds.fieldSources,$ds.fieldStates)) {foreach ($id in @(Get-WinSecContractNames $map)) {if ($propertyIds -cnotcontains $id) {Add-WinSecContractIssue $issues 'UNCATALOGED_FIELD_STATE' $path}}}
             foreach ($qid in @($ds.sourceRef)+@((Get-WinSecContractNames $ds.fieldSources) | ForEach-Object {Get-WinSecContractField $ds.fieldSources $_})) {if ($qnames -cnotcontains $qid) {Add-WinSecContractIssue $issues 'SOURCE_REFERENCE_MISSING' $path}}
             $count=@($ds.items).Count;$complete=$ds.completeness;$omitted=Get-WinSecContractField $complete 'omitted';if ($null -eq $omitted) {$omitted=0}
@@ -152,24 +165,28 @@ function Test-WinSecEvidenceSemantics {
                 }
                 foreach ($id in @(Get-WinSecContractNames $row.fieldStates)) {if ($propertyIds -cnotcontains $id) {Add-WinSecContractIssue $issues 'UNCATALOGED_FIELD_STATE' $rowPath}}
                 $rowSources=Get-WinSecContractField $row 'fieldSources'
-                foreach ($id in @(Get-WinSecContractNames $rowSources)) {
+                $rowSourceNames=@(Get-WinSecContractNames $rowSources);$rowStateNames=@(Get-WinSecContractNames $row.fieldStates)
+                foreach ($id in $rowSourceNames) {
                     if ($propertyIds -cnotcontains $id) {Add-WinSecContractIssue $issues 'UNCATALOGED_FIELD_STATE' $rowPath}
                     if ($qnames -cnotcontains (Get-WinSecContractField $rowSources $id)) {Add-WinSecContractIssue $issues 'SOURCE_REFERENCE_MISSING' $rowPath}
                 }
                 foreach ($property in $properties) {
-                    $state=@{availability=$ds.state.availability;quality=$(if ($ds.state.quality -eq 'PARTIAL') {'COMPLETE'} else {$ds.state.quality})}
+                    $state=$baseStates[$property.id]
                     # Partial collection quality must not turn each valid scalar into a partial scalar.
                     $source=$primary
-                    foreach ($map in @($ds.fieldSources,(Get-WinSecContractField $row 'fieldSources'))) {
-                        if (@(Get-WinSecContractNames $map) -ccontains $property.id) {$source=Get-WinSecContractField $map $property.id}
+                    if ($datasetSources.ContainsKey($property.id)) {$source=$datasetSources[$property.id]}
+                    if ($rowSourceNames -ccontains $property.id) {$source=Get-WinSecContractField $rowSources $property.id}
+                    if ($rowStateNames -ccontains $property.id) {
+                        $override=Get-WinSecContractField $row.fieldStates $property.id
+                        if ($null -ne $override) {
+                            $state=$state.Clone()
+                            foreach ($field in @(Get-WinSecContractNames $override)) {$state[$field]=Get-WinSecContractField $override $field}
+                        }
                     }
-                    foreach ($map in @($ds.fieldStates,$row.fieldStates)) {
-                        $override=Get-WinSecContractField $map $property.id
-                        if ($null -ne $override) {foreach ($field in @(Get-WinSecContractNames $override)) {$state[$field]=Get-WinSecContractField $override $field};if ($state.ContainsKey('sourceRef')) {$source=$state.sourceRef}}
-                    }
+                    if ($state.ContainsKey('sourceRef')) {$source=$state.sourceRef}
                     if ($qnames -cnotcontains $source) {Add-WinSecContractIssue $issues 'SOURCE_REFERENCE_MISSING' $rowPath;continue}
                     $sq=Get-WinSecContractField $queries $source
-                    if (@($property.sources | ForEach-Object {$_.definitionId}) -cnotcontains $sq.definitionId) {Add-WinSecContractIssue $issues 'PROPERTY_SOURCE_MISMATCH' $rowPath}
+                    if (-not $Index.Sources[$property.id].Contains([string]$sq.definitionId)) {Add-WinSecContractIssue $issues 'PROPERTY_SOURCE_MISMATCH' $rowPath}
                     $found=Resolve-WinSecContractPointer $row $property.valuePointer
                     if (-not $found.Found) {
                         if ($state.availability -eq 'COLLECTED' -or -not $state.ContainsKey('reason')) {Add-WinSecContractIssue $issues 'MISSING_VALUE_WITHOUT_STATE' ($rowPath+'/'+$property.id)}
@@ -180,9 +197,10 @@ function Test-WinSecEvidenceSemantics {
                     $known=$property.admittedValues.known
                     if ($null -ne $known) {
                         foreach ($value in @($found.Value)) {
-                            $encoded=ConvertTo-Json -InputObject $value -Compress
-                            $matches=@($known | Where-Object {(ConvertTo-Json -InputObject $_ -Compress) -ceq $encoded})
-                            if ($matches.Count -eq 0 -and $state.quality -ne 'UNINTERPRETED') {Add-WinSecContractIssue $issues 'UNKNOWN_ENUM_WITHOUT_QUALITY' $rowPath}
+                            $tokens=$Index.Known[$property.id]
+                            if ($tokens.Strings -and $value -is [string] -and [regex]::IsMatch($value,'\A[A-Za-z0-9]*\z')) {$matches=$tokens.Tokens.Contains($value)}
+                            else {$matches=$tokens.Encoded.Contains((ConvertTo-Json -InputObject $value -Compress))}
+                            if (-not $matches -and $state.quality -ne 'UNINTERPRETED') {Add-WinSecContractIssue $issues 'UNKNOWN_ENUM_WITHOUT_QUALITY' $rowPath}
                         }
                     }
                     if ($state.quality -in @('PARTIAL','UNINTERPRETED')) {$partial=$true}
@@ -192,11 +210,11 @@ function Test-WinSecEvidenceSemantics {
                     }
                 }
                 # Reject unknown value leaves even when semantics is called independently of schema.
-                $allowed=@($properties | ForEach-Object {$_.valuePointer})
+                $allowed=$Index.Pointers[$datasetPointer]
                 $leaves=New-Object 'System.Collections.Generic.List[string]'
                 Get-WinSecContractLeaves $row.values '/values' $leaves
-                foreach ($leaf in $leaves) {if ($allowed -cnotcontains $leaf) {Add-WinSecContractIssue $issues 'UNCATALOGED_FIELD' ($rowPath+$leaf)}}
-                Test-WinSecLegacyRemainder $row $catalog $issues $rowPath
+                foreach ($leaf in $leaves) {if (-not $allowed.Contains($leaf)) {Add-WinSecContractIssue $issues 'UNCATALOGED_FIELD' ($rowPath+$leaf)}}
+                Test-WinSecLegacyRemainder $row $catalog $issues $rowPath $Index
             }
         }
         if ($Document.status -eq 'COMPLETED' -and ($partial -or @($Document.warnings).Count -gt 0)) {Add-WinSecContractIssue $issues 'COMPLETE_WITH_PARTIAL_EVIDENCE' '$/status'}
@@ -211,30 +229,34 @@ function Test-WinSecEvidenceSemantics {
 function Get-WinSecContractLeaves {
     param($Value,[string]$Prefix,$Leaves)
     if (Test-WinSecContractType $Value 'object') {
-        foreach ($name in @(Get-WinSecContractNames $Value)) {Get-WinSecContractLeaves (Get-WinSecContractField $Value $name) ($Prefix+'/'+$name) $Leaves}
+        if ($Value -is [System.Collections.IDictionary]) {foreach ($name in $Value.Keys) {Get-WinSecContractLeaves $Value[$name] ($Prefix+'/'+$name) $Leaves}}
+        else {foreach ($property in $Value.PSObject.Properties) {Get-WinSecContractLeaves $property.Value ($Prefix+'/'+$property.Name) $Leaves}}
     } else {[void]$Leaves.Add($Prefix)}
 }
 
 function Test-WinSecLegacyRemainder {
-    param($Row,$Catalog,$Issues,[string]$Path)
+    param($Row,$Catalog,$Issues,[string]$Path,$Index)
     $remainder=Get-WinSecContractField $Row 'legacyRemainder'
     if ($null -eq $remainder) {return}
     foreach ($source in @(Get-WinSecContractNames $remainder)) {
-        $allowed=@($Catalog.legacyRemainder | Where-Object {$_.sourceId -ceq $source} | ForEach-Object {$_.nativeProperty})
+        if ($null -ne $Index) {$allowed=$Index.Remainder[$source]} else {$allowed=@($Catalog.legacyRemainder | Where-Object {$_.sourceId -ceq $source} | ForEach-Object {$_.nativeProperty})}
         foreach ($field in @(Get-WinSecContractNames (Get-WinSecContractField $remainder $source))) {
-            if ($allowed -cnotcontains $field) {Add-WinSecContractIssue $Issues 'UNAUTHORIZED_LEGACY_FIELD' ($Path+'/legacyRemainder/'+$source+'/'+$field)}
+            $accepted=if ($null -ne $Index) {$null -ne $allowed -and $allowed.Contains($field)} else {$allowed -ccontains $field}
+            if (-not $accepted) {Add-WinSecContractIssue $Issues 'UNAUTHORIZED_LEGACY_FIELD' ($Path+'/legacyRemainder/'+$source+'/'+$field)}
         }
     }
 }
 
 function Test-WinSecEvidenceContract {
-    param($Document,$Manifest,$Package)
-    $structure=Test-WinSecEvidenceStructure $Document $Package
+    param($Document,$Manifest,$Package,$Index)
+    if ($null -eq $Index -and $Package.Catalogs.ContainsKey($Document.collector)) {$Index=New-WinSecEvidenceIndex $Package $Document.collector -IncludeSchema}
+    $structure=Test-WinSecEvidenceStructure $Document $Package $Index
     if ($Package.Documents.ContainsKey('schemas/manifest-context.schema.json')) {
         $contextIssues=New-Object 'System.Collections.Generic.List[object]'
-        Invoke-WinSecSchemaNode $Manifest $Package.Documents['schemas/manifest-context.schema.json'] 'schemas/manifest-context.schema.json' $Package $contextIssues '$/manifest'
+        if ($null -ne $Index -and $null -ne $Index.ManifestPlan) {Invoke-WinSecSchemaPlanNode $Manifest $Index.ManifestPlan $contextIssues '$/manifest'}
+        else {Invoke-WinSecSchemaNode $Manifest $Package.Documents['schemas/manifest-context.schema.json'] 'schemas/manifest-context.schema.json' $Package $contextIssues '$/manifest'}
         if ($contextIssues.Count -gt 0) {$structure.valid=$false;$structure.errors=@($structure.errors)+@($contextIssues.ToArray())}
     }
-    $semantic=if ($structure.valid) {Test-WinSecEvidenceSemantics $Document $Manifest $Package} else {[pscustomobject]@{valid=$false;status='NOT_RUN';errors=@()}}
+    $semantic=if ($structure.valid) {Test-WinSecEvidenceSemantics $Document $Manifest $Package $Index} else {[pscustomobject]@{valid=$false;status='NOT_RUN';errors=@()}}
     return [pscustomobject]@{valid=($structure.valid -and $semantic.valid);structural=$structure;semantic=$semantic}
 }
