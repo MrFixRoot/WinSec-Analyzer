@@ -90,6 +90,11 @@ def analyze(report, catalog, layout):
                           associationCheckMs=m['stageTimings']['associationCheckMs'],
                           allowlistedSizeEstimationMs=m['stageTimings']['allowlistedSizeEstimationMs'],
                           canonicalProcessingState=m['stageTimings']['canonicalProcessingState'])
+        # Missing stages remain null. Neither zero nor synthetic timing can stand
+        # in for a native normalization/validation/serialization measurement.
+        stores[-1]['canonicalStageMs'] = {name: m['stageTimings'].get(name) for name in (
+            'canonicalNormalizationMs', 'canonicalValidationMs', 'legacyProjectionMs', 'canonicalSerializationMs')}
+        stores[-1]['nativeQueryMs'] = sum(q['elapsedMs'] for q in queries)
     if seen != {'ActiveStore', 'PersistentStore'}:
         raise ValueError('Both approved stores must be reported')
     findings = []
@@ -173,6 +178,10 @@ def main():
         for m in r['stores']:
             for name, query in m['queryOperations'].items():
                 lines.append(f"| {m['policyStore']} | {name} | {query['calls']} | {query['elapsedMs']:.2f} | {query['returned']} | {query['failures']} |")
+        lines += ['', '| Almacén | Consultas ms | Comprobación de asociaciones ms | Estimación JSON legado ms | Etapas canónicas |',
+                  '|---|---:|---:|---:|---|']
+        for m in r['stores']:
+            lines.append(f"| {m['policyStore']} | {m['nativeQueryMs']:.2f} | {m['associationCheckMs']:.2f} | {m['allowlistedSizeEstimationMs']:.2f} | {json.dumps(m['canonicalStageMs'])} |")
         lines += ['', '## Matriz observada: ' + r['source']['file'], '',
                   '| Almacén | Fuente | Campo | Tipo CIM declarado | Tipos CLR observados | Presentes / null / ausentes | Destino |',
                   '|---|---|---|---|---|---|---|']
@@ -187,7 +196,7 @@ def main():
             lines.append('- ' + '/'.join([finding['policyStore'], finding['source'], finding['field']]) + ': ' + finding['code'])
     lines += ['', 'ANALYSIS.json contiene la celda OS/PS/NetSecurity, matriz de los 39 campos por almacén, tipos y metadatos adicionales, consultas y sus tiempos.',
               'Las muestras se revisan por separado: no se suman reglas como si fueran entidades distintas.',
-              'PARTIAL/ITEM_LIMIT es truncación de la muestra, no un fallo de consultas. No se conoce el total del host.',
+              'PARTIAL/ITEM_LIMIT indica un límite de muestra; por sí solo no prueba omisión de filas ni un fallo de consultas. No se conoce el total del host.',
               'CIM StringArray frente a escalar CLR requiere comprobar el getter adaptado y su JSON antes de normalizar.',
               'Los hallazgos de null/ausencia/arrays/perfiles quedan pendientes; no se imputan valores.',
               'Las propiedades CIM extra incluyen heredadas y posibles alias. IDENTIFIED no significa controles nuevos ni cobertura normalizada.',

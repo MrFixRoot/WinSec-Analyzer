@@ -17,7 +17,10 @@ function Get-WinSecFirewallNativeField {
     param($Record,[string]$Name)
     if ($Record -is [System.Collections.IDictionary]) {return ,$Record[$Name]}
     $property=$Record.PSObject.Properties[$Name]
-    if ($null -ne $property) {return ,$property.Value}
+    if ($null -ne $property) {
+        try {$value=$property.get_Value()} catch {throw 'LAB_PROPERTY_READ_FAILED'}
+        return ,$value
+    }
     return $null
 }
 

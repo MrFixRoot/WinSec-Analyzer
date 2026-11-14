@@ -1,6 +1,7 @@
 # Aggregate local read-only lab probe. No snapshot writer or raw-record export.
 [CmdletBinding()]
 param([switch]$AuthorizedLab,[string]$AuthorizedHost,[ValidateSet('Cold','Warm','Unspecified')][string]$SampleKind='Unspecified',[ValidateSet('Standard','Deep')][string]$Mode='Standard',
+    [ValidateSet('ActiveFirst','PersistentFirst')][string]$StoreOrder='ActiveFirst',
     [ValidateRange(1,50000)][int]$RuleLimit=25,[ValidateRange(1,300)][int]$TimeLimitSeconds=60,
     [Parameter(Mandatory)][string]$PackageRoot,[Parameter(Mandatory)][string]$Report)
 $ErrorActionPreference='Stop'
@@ -21,7 +22,7 @@ try {
         if ($next -eq $ancestor) {break};$ancestor=$next
     }
     $result=& (Get-Module WinSecAnalyzer) {
-        param($helpers,$packageRoot,$mode,$ruleLimit,$timeLimit)
+        param($helpers,$packageRoot,$mode,$ruleLimit,$timeLimit,$storeOrder='ActiveFirst')
         # Reuse the central administrative check. Automation never opens UAC.
         [void](Initialize-WinSecExecution -NonInteractive -Parameters @{})
         $os=Assert-WinSecWindows11
@@ -48,7 +49,8 @@ try {
         }
         $stores=New-Object 'System.Collections.Generic.List[object]'
         $operations=@{fwPorts='Ports';fwAddresses='Addresses';fwApplication='Application';fwService='Service'}
-        foreach ($store in @('ActiveStore','PersistentStore')) {
+        $orderedStores=if ($storeOrder -eq 'PersistentFirst') {@('PersistentStore','ActiveStore')} else {@('ActiveStore','PersistentStore')}
+        foreach ($store in $orderedStores) {
             $queryMeasurements=New-Object 'System.Collections.Generic.List[object]'
             $associationLedger=New-Object 'System.Collections.Generic.List[object]'
             $associationMs=0.0;$sizeEstimationMs=0.0
@@ -72,9 +74,11 @@ try {
                 }
                 } catch {$profilesQueryStatus='FAILED';$code='fwProfiles:'+(Get-WinSecFirewallFailureCode $_);if (-not $failures.ContainsKey($code)) {$failures[$code]=0};$failures[$code]++}
                 $queryAttempts++
-                $rules=@(Invoke-WinSecFirewallMeasuredRead -Operation Rules -PolicyStore $store -Trace:$useTrace -Stopwatch $watch -TimeLimitSeconds $timeLimit -Measurements $queryMeasurements -MaximumResults ($ruleLimit+1))
+                $rules=@(Invoke-WinSecFirewallMeasuredRead -Operation Rules -PolicyStore $store -Trace:$useTrace -Stopwatch $watch -TimeLimitSeconds $timeLimit -Measurements $queryMeasurements -MaximumResults $ruleLimit)
                 $rulesQueryStatus='SUCCEEDED'
-                if ($rules.Count -gt $ruleLimit) {$limitState='ITEM_LIMIT'}
+                # Do not consume an extra rule to prove truncation. At the cap,
+                # the total stays unknown even when the population is exactly N.
+                if ($rules.Count -ge $ruleLimit) {$limitState='ITEM_LIMIT'}
                 foreach ($rule in @($rules | Select-Object -First $ruleLimit)) {
                     if ($watch.Elapsed.TotalSeconds -ge $timeLimit) {$limitState='TIME_LIMIT';break}
                     $rulesObserved++
@@ -133,7 +137,8 @@ try {
             [void]$stores.Add(@{policyStore=$store;mode=$mode;status=$status;stageTimings=$stages;associationLedger=@($associationLedger.ToArray());sampleLimit=$ruleLimit;tracePolicyStore=$useTrace;nativeQueryAttempts=$queryAttempts;nativeTypeObservations=$statistics;profilesQueryStatus=$profilesQueryStatus;rulesQueryStatus=$rulesQueryStatus;profilesObserved=$profilesObserved;rulesObserved=$rulesObserved;filtersObserved=$filtersObserved;uniqueFiltersObserved=$uniqueFilters;filterKeyCollisions=$filterKeyCollisions;filterIdentityMissing=$filterIdentityMissing;totalRulesKnown=$null;originsReported=$originsKnown;identityCollisions=$identityCollisions;identityUnavailable=$identityUnavailable;associations=$associations;failures=$failures;limitState=$limitState;elapsedMs=$watch.Elapsed.TotalMilliseconds;workingSetBeforeBytes=$memoryBefore;workingSetAfterBytes=$process.WorkingSet64;sampledPeakWorkingSetBytes=$sampledPeak;estimatedAllowlistedLegacyJsonBytes=$safeBytes;complexFieldsOmittedFromEstimate=$omittedComplex;canonicalCaptureBytes=$null})
         }
         return @{reportKind='FIREWALL_LAB_AGGREGATE';liveQueriesPerformed=$true;windowsValidatedPromotion=$false;writerActivated=$false;packageDigest=$package.Digest;powerShell=@{version=$PSVersionTable.PSVersion.ToString();edition=$PSVersionTable.PSEdition;processBitness=([IntPtr]::Size*8)};os=@{edition=$os.Edition;build=$os.Build;ubr=$os.UBR;displayVersion=$os.DisplayVersion;architecture=$os.Arch;installationType=$os.InstallationType;status=$os.Status;warningCount=@($os.Warnings).Count};elevated=$true;capabilities=$capabilities;measurements=@($stores.ToArray());limitations=@('Rule counts are observed bounded samples, not whole-host totals.','Timeout is cooperative between provider calls, not a hard cancellation.','Byte estimate sums primitive allowlisted legacy records in memory; it is not a measured canonical capture.','Process memory is sampled, not a continuously observed peak.','No rule names, addresses, program paths, IDs or policy-source values are exported.','Known enum tokens are counted; other representations are counted without exporting their values. Flag combinations require interpretation.')}
-    } (Join-Path $PSScriptRoot 'FirewallValidation.Helpers.ps1') $PackageRoot $Mode $RuleLimit $TimeLimitSeconds
+    } (Join-Path $PSScriptRoot 'FirewallValidation.Helpers.ps1') $PackageRoot $Mode $RuleLimit $TimeLimitSeconds $StoreOrder
+    $result.storeOrder=$StoreOrder
     $result.sampleKind=$SampleKind;$result.generatedAtUtc=[datetime]::UtcNow.ToString('o');$result.authorization=@{explicitHostMatch=$true;scope='LOCAL_BOUNDED_READ_ONLY'}
     $parent=Split-Path -Parent $target
     if (-not (Test-Path -LiteralPath $parent)) {[void](New-Item -ItemType Directory -Path $parent)}

@@ -7,6 +7,11 @@ $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'tools/FirewallValidation.Helpers.ps1')
 $cases=New-Object 'System.Collections.Generic.List[object]'
 function Check {param([bool]$Condition,[string]$Name) if (-not $Condition) {throw ('FAIL: '+$Name)};[void]$cases.Add(@{name=$Name;passed=$true})}
+$getterRecord=[pscustomobject]@{}
+$getterRecord | Add-Member ScriptProperty Service {throw 'PRIVATE_GETTER_DETAIL'}
+$getterRejected=$false
+try {$null=Get-WinSecFirewallNativeField $getterRecord Service} catch {$getterRejected=$_.Exception.Message -ceq 'LAB_PROPERTY_READ_FAILED'}
+Check $getterRejected 'PROBE_GETTER_FAILURE_IS_NOT_PROVIDER_NULL_AND_REDACTS_DETAIL'
 $script:Scenario='SUCCESS';$script:Calls=New-Object 'System.Collections.Generic.List[string]'
 function Invoke-MockFirewallSource {
     param([string]$Name,[string]$PolicyStore)
@@ -123,11 +128,11 @@ Check ($probe.IndexOf('Assert-WinSecFirewallLabHost -AuthorizedLab:') -lt $probe
 . (Join-Path $root 'src/core/EvidenceSemantics.ps1')
 $worker=@($ast.FindAll({param($node)
     $node -is [Management.Automation.Language.ScriptBlockAst] -and
-    $null -ne $node.ParamBlock -and $node.ParamBlock.Parameters.Count -eq 5 -and
+    $null -ne $node.ParamBlock -and $node.ParamBlock.Parameters.Count -eq 6 -and
     $node.ParamBlock.Parameters[0].Name.VariablePath.UserPath -eq 'helpers'
 },$true))[0].GetScriptBlock()
 function Invoke-SimulatedProbe {
-    param($Worker,[string]$Helpers,[string]$Scenario)
+    param($Worker,[string]$Helpers,[string]$Scenario,[string]$StoreOrder='ActiveFirst')
     $script:ProbeScenario=$Scenario;$script:ProbeCalls=0;$script:OsGuardCalls=0
     function Initialize-WinSecExecution {
         param([switch]$NonInteractive,$Parameters)
@@ -149,7 +154,7 @@ function Invoke-SimulatedProbe {
         if ($Name -notlike 'NetSecurity\*') {throw 'Unexpected command discovery in simulation.'}
         return @{ModuleName='NetSecurity';Module=@{Version=[version]'1.0'};Parameters=@{TracePolicyStore=@{}};ParameterSets=@()}
     }
-    & $Worker $Helpers 'SYNTHETIC_PACKAGE' 'Standard' 1 60
+    & $Worker $Helpers 'SYNTHETIC_PACKAGE' 'Standard' 1 60 $StoreOrder
 }
 $temporary=Join-Path ([IO.Path]::GetTempPath()) ('winsec-firewall-pilot-'+[guid]::NewGuid().ToString('N')+'.ps1')
 $mockSource=@'
@@ -177,7 +182,11 @@ try {
     [IO.File]::WriteAllText($temporary,(". '"+$helperPath+"'"+[Environment]::NewLine+$mockSource),[Text.UTF8Encoding]::new($false))
     $simulated=Invoke-SimulatedProbe $worker $temporary 'SUCCESS'
     Check ($simulated.measurements.Count -eq 2) 'PROBE_KEEPS_STORES_SEPARATE'
+    $reverseOrder=Invoke-SimulatedProbe $worker $temporary 'SUCCESS' 'PersistentFirst'
+    Check ($reverseOrder.measurements[0].policyStore -ceq 'PersistentStore' -and $reverseOrder.measurements[1].policyStore -ceq 'ActiveStore') 'PROBE_MEASUREMENT_ORDER_CAN_ALTERNATE_WITHOUT_NEW_SOURCES'
     Check ($simulated.measurements[0].rulesObserved -eq 1 -and $simulated.measurements[0].limitState -eq 'ITEM_LIMIT') 'PROBE_BOUNDED_SAMPLE_DIAGNOSES_TRUNCATION'
+    $ruleQuery=@($simulated.measurements[0].stageTimings.nativeQueries | Where-Object {$_.operation -eq 'Rules'})[0]
+    Check ($ruleQuery.returned -le $simulated.measurements[0].sampleLimit) 'PROBE_DOES_NOT_CONSUME_AN_EXTRA_LOOKAHEAD_RULE'
     Check ($simulated.measurements[0].status -eq 'PARTIAL') 'PROBE_TRUNCATION_IS_PARTIAL'
     Check ($simulated.measurements[0].associations.API_ASSOCIATION_CONFIRMED -eq 4) 'PROBE_CHECKS_ALL_FOUR_REVERSE_ASSOCIATIONS'
     Check ($simulated.measurements[0].stageTimings.nativeQueries.Count -eq 10) 'PER_QUERY_TIMING_INCLUDES_FORWARD_AND_REVERSE'

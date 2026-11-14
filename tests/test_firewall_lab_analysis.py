@@ -50,6 +50,13 @@ class FirewallLabAnalysisTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'authorized scope'):
             self.analyze(report)
 
+    def test_unmeasured_canonical_stages_remain_null(self):
+        result = self.analyze(self.fixture())
+        store = result['stores'][0]
+        self.assertEqual(store['nativeQueryMs'], 3)
+        self.assertEqual(len(store['canonicalStageMs']), 4)
+        self.assertTrue(all(value is None for value in store['canonicalStageMs'].values()))
+
     def test_guessed_association_is_rejected(self):
         report = self.fixture(); report['measurements'][0]['associationLedger'][0]['method'] = 'NameMatch'
         with self.assertRaisesRegex(ValueError, 'method'):
