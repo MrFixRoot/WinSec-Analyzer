@@ -430,8 +430,9 @@ Repetir un analisis actualiza su archivo derivado; conserva los JSON fuente y
 su manifest. No se crea la carpeta `analysis/`. El reporte incluye las nuevas
 rutas y sus hashes.
 
-Los snapshots historicos conservan sus archivos originales al leerlos. Una
-evidencia canonica necesita su paquete tecnico exacto, verificado por SHA-256,
+La lectura admite los formatos de evidencia 1, 2 y 3. Los snapshots historicos
+conservan sus archivos originales al leerlos. Una evidencia canonica necesita
+su paquete tecnico exacto, verificado por SHA-256,
 para interpretarse offline; si falta o es incompatible, el analisis informa
 el error sin consultar Windows para completar datos. Los escaneos actuales
 siguen guardando el formato existente.

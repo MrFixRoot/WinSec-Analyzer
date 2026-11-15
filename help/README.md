@@ -13,6 +13,7 @@ Escanear secciones individuales (elige una):
 Analizar una seccion o un control:
     winsec -a [section|control] -n|w
     Elige un nombre y una opcion; no escribas los corchetes ni |.
+    Usa la captura guardada y su paquete compatible, sin realizar otro escaneo.
 
 Marcos de referencia:
     -n [n]ist csf 2.0

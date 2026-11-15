@@ -104,6 +104,9 @@ function Get-WinSecTechnicalPackage {
         $catalogs[$catalog.collectorId]=$catalog
     }
     $package=[pscustomobject]@{Root=[IO.Path]::GetFullPath($Root);Release=$release;Digest=$hash;Documents=$documents;Catalogs=$catalogs;Metadata=$documents['metadata.json'];Sources=$documents['sources.json'].sources}
+    foreach ($catalog in $catalogs.Values) {
+        if ([string]$catalog.contractVersion -cmatch '\A3\.') {Assert-WinSecV3PackageDefinition $package $catalog}
+    }
     Assert-WinSecPackageTypeAgreement $package
     return $package
 }

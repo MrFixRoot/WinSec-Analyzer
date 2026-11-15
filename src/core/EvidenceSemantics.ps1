@@ -249,7 +249,10 @@ function Test-WinSecLegacyRemainder {
 
 function Test-WinSecEvidenceContract {
     param($Document,$Manifest,$Package,$Index)
-    if ($null -eq $Index -and $Package.Catalogs.ContainsKey($Document.collector)) {$Index=New-WinSecEvidenceIndex $Package $Document.collector -IncludeSchema}
+    if ($null -eq $Index -and $Package.Catalogs.ContainsKey($Document.collector)) {
+        if ($Document.schemaVersion -ceq '3') {$Index=New-WinSecEvidenceV3Index $Package $Document.collector}
+        else {$Index=New-WinSecEvidenceIndex $Package $Document.collector -IncludeSchema}
+    }
     $structure=Test-WinSecEvidenceStructure $Document $Package $Index
     if ($Package.Documents.ContainsKey('schemas/manifest-context.schema.json')) {
         $contextIssues=New-Object 'System.Collections.Generic.List[object]'
@@ -257,6 +260,9 @@ function Test-WinSecEvidenceContract {
         else {Invoke-WinSecSchemaNode $Manifest $Package.Documents['schemas/manifest-context.schema.json'] 'schemas/manifest-context.schema.json' $Package $contextIssues '$/manifest'}
         if ($contextIssues.Count -gt 0) {$structure.valid=$false;$structure.errors=@($structure.errors)+@($contextIssues.ToArray())}
     }
-    $semantic=if ($structure.valid) {Test-WinSecEvidenceSemantics $Document $Manifest $Package $Index} else {[pscustomobject]@{valid=$false;status='NOT_RUN';errors=@()}}
+    $semantic=if ($structure.valid) {
+        if ($Document.schemaVersion -ceq '3') {Test-WinSecEvidenceV3Semantics $Document $Manifest $Package $Index}
+        else {Test-WinSecEvidenceSemantics $Document $Manifest $Package $Index}
+    } else {[pscustomobject]@{valid=$false;status='NOT_RUN';errors=@()}}
     return [pscustomobject]@{valid=($structure.valid -and $semantic.valid);structural=$structure;semantic=$semantic}
 }

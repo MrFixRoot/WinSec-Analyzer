@@ -130,14 +130,19 @@ function Read-WinSecEvidenceDocument {
         if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) {return ([IO.File]::ReadAllText($Path,[Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop)}
         return $document
     }
-    if ($version -cne '2') {throw 'EVIDENCE_VERSION_UNSUPPORTED'}
+    if ($version -cne '2' -and $version -cne '3') {throw 'EVIDENCE_VERSION_UNSUPPORTED'}
     if (-not $ExpectedSha256) {throw 'CANONICAL_EVIDENCE_HASH_REQUIRED'}
     if (-not $PackageRoot) {throw 'PACKAGE_MISSING'}
+    if ($version -ceq '3' -and (Get-WinSecContractField $document 'collector') -isnot [string]) {throw 'CANONICAL_EVIDENCE_INVALID'}
     $package=Get-WinSecTechnicalPackage -Root $PackageRoot -CatalogRef $document.catalogRef
     $index=$null
-    if ($package.Catalogs.ContainsKey($document.collector)) {$index=New-WinSecEvidenceIndex $package $document.collector -IncludeSchema}
+    if ($package.Catalogs.ContainsKey($document.collector)) {
+        if ($version -ceq '3') {$index=New-WinSecEvidenceV3Index $package $document.collector}
+        else {$index=New-WinSecEvidenceIndex $package $document.collector -IncludeSchema}
+    }
     $result=Test-WinSecEvidenceContract $document $Manifest $package $index
     if (-not $result.valid) {throw 'CANONICAL_EVIDENCE_INVALID'}
     if ($View -eq 'Canonical') {return $document}
+    if ($version -ceq '3') {return (ConvertTo-WinSecV3LegacyEvidence $document $Manifest $package $index)}
     return (ConvertTo-WinSecLegacyEvidence $document $Manifest $package $index)
 }

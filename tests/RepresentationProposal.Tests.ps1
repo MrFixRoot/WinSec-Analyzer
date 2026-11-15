@@ -116,7 +116,7 @@ $temporary=Join-Path ([IO.Path]::GetTempPath()) ('winsec-proposal-'+[guid]::NewG
 try {
     [void](New-Item -ItemType Directory -Path $temporary)
     $file=Join-Path $temporary 'proposal.json';[IO.File]::WriteAllText($file,(Json $shared))
-    Fails {Read-WinSecEvidenceDocument -Path $file -Manifest @{}} 'EVIDENCE_VERSION_UNSUPPORTED'
+    Fails {Read-WinSecEvidenceDocument -Path $file -Manifest @{}} 'CANONICAL_EVIDENCE_HASH_REQUIRED'
     $fileHash=(Get-FileHash -LiteralPath $file).Hash
     $null=Roundtrip $shared (Context fwRules)
     Check ((Get-FileHash -LiteralPath $file).Hash -ceq $fileHash) 'READ_AND_PROJECTION_DO_NOT_REWRITE_FILES'
