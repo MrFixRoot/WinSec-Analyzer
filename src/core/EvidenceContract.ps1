@@ -204,7 +204,13 @@ function ConvertTo-WinSecOrderedContractValue {
         foreach ($name in (@(Get-WinSecContractNames $Value) | Sort-Object -CaseSensitive)) {$result[$name]=ConvertTo-WinSecOrderedContractValue (Get-WinSecContractField $Value $name)}
         return $result
     }
-    if (Test-WinSecContractType $Value 'array') {return ,@($Value | ForEach-Object {ConvertTo-WinSecOrderedContractValue $_})}
+    if (Test-WinSecContractType $Value 'array') {
+        # Pipeline-wrapped strings can appear as PSCustomObject with a Length
+        # property. Preserve each original element before recursive comparison.
+        $items=New-Object 'System.Collections.Generic.List[object]'
+        foreach ($element in $Value) {[void]$items.Add((ConvertTo-WinSecOrderedContractValue $element))}
+        return ,$items.ToArray()
+    }
     return ,$Value
 }
 
