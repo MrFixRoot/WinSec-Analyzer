@@ -212,32 +212,90 @@ function Assert-WinSecRegistryPilotDocument {
     if ($Document.status -cne (Get-WinSecRegistryPilotStatus $statuses)) { throw 'REGISTRY_PILOT_DOCUMENT_STATUS' }
 }
 
-function ConvertFrom-WinSecRegistryPilotLegacy {
-    param($Document)
+function Get-WinSecRegistryPilotValueProjection {
+    param($State,$Descriptor,$Value,[string]$ProviderProfile='UNVERIFIED')
+    if ($State.registryKind -ceq 'ExpandString') { return 'REGISTRY_PILOT_LEGACY_EXPANSION_UNVERIFIED' }
+    $compatible = switch -CaseSensitive ($State.registryKind) {
+        'DWord' { $Descriptor.encoding -ceq 'INTEGER' -and $Descriptor.nativeType -cin @('System.Int32','System.UInt32') }
+        'QWord' { $Descriptor.encoding -ceq 'INTEGER' -and $Descriptor.nativeType -cin @('System.Int64','System.UInt64') }
+        'String' { $Descriptor.encoding -ceq 'LITERAL' -and $Descriptor.nativeType -ceq 'System.String' }
+        'MultiString' { $Descriptor.encoding -ceq 'LITERAL' -and $Descriptor.shape -ceq 'ARRAY' }
+        default { $false }
+    }
+    if (-not $compatible -and $Descriptor.shape -cne 'NULL') { return 'REGISTRY_PILOT_LEGACY_KIND_UNVERIFIED' }
+    $signedRegistryInteger = $Descriptor.encoding -ceq 'INTEGER' -and
+        (($State.registryKind -ceq 'DWord' -and $Descriptor.nativeType -ceq 'System.Int32') -or
+         ($State.registryKind -ceq 'QWord' -and $Descriptor.nativeType -ceq 'System.Int64'))
+    if ($signedRegistryInteger -and $Value.StartsWith('-',[StringComparison]::Ordinal) -and $ProviderProfile -cne 'PS7_7_5_4_SOURCE_AUDITED') {
+        return 'REGISTRY_PILOT_LEGACY_INTEGER_PROVIDER_UNVERIFIED'
+    }
+    return $null
+}
+
+function Get-WinSecRegistryPilotProjectionPlan {
+    [CmdletBinding()]
+    param($Document,[ValidateSet('UNVERIFIED','PS7_7_5_4_SOURCE_AUDITED')][string]$ProviderProfile='UNVERIFIED')
+    # ValidateSet defaults to case-insensitive binding; profile identity is exact.
+    if (@('UNVERIFIED','PS7_7_5_4_SOURCE_AUDITED') -cnotcontains $ProviderProfile) { throw 'REGISTRY_PILOT_PROVIDER_PROFILE' }
     Assert-WinSecRegistryPilotDocument $Document
+    $definition = Get-WinSecRegistryPilotDefinitions
+    $sources = @(); $ready = 0; $blocked = 0
+    foreach ($source in @($definition.model.sources | Where-Object { $_.collector -ceq $Document.collector })) {
+        $run = Get-WinSecContractField $Document.sourceRuns $source.id
+        $data = Get-WinSecContractField $Document.datasets $source.id
+        $blocks = @()
+        if ($run.status -in @('ERROR','NOT_APPLICABLE')) {
+            $blocks += @(@{propertyId=$null;reason='REGISTRY_PILOT_LEGACY_SOURCE_UNREPRESENTABLE'})
+        } else {
+            foreach ($property in @($definition.model.properties | Where-Object { $_.sourceRef -ceq $source.id })) {
+                $state = Get-WinSecContractField $data.fieldStates $property.id
+                $reason = $null
+                if ($state.availability -ceq 'UNAVAILABLE') { $reason = 'REGISTRY_PILOT_LEGACY_VALUE_UNREPRESENTABLE' }
+                elseif ($state.availability -ceq 'COLLECTED') {
+                    $descriptor = Get-WinSecContractField $Document.representations $state.representationRef
+                    $value = (Get-WinSecRegistryPilotMember $data.values $property.nativeProperty).value
+                    $reason = Get-WinSecRegistryPilotValueProjection $state $descriptor $value $ProviderProfile
+                }
+                if ($null -ne $reason) { $blocks += @(@{propertyId=$property.id;reason=$reason}) }
+            }
+        }
+        if ($blocks.Count -eq 0) { $ready++ } else { $blocked++ }
+        $sources += @([ordered]@{sourceRef=$source.id;legacyGroup=$source.dataProperty;ready=($blocks.Count -eq 0);blocks=@($blocks)})
+    }
+    return [ordered]@{
+        kind='WINSEC_REGISTRY_PROJECTION_PLAN_1';runId=$Document.runId;collector=$Document.collector
+        providerProfile=$ProviderProfile;profileEvidence='DOCUMENTARY_OR_SYNTHETIC_NOT_INSTALLED_PROVIDER_ATTESTATION'
+        canProjectFully=($blocked -eq 0);readySources=$ready;blockedSources=$blocked;sources=@($sources)
+    }
+}
+
+function ConvertFrom-WinSecRegistryPilotLegacy {
+    [CmdletBinding()]
+    param($Document,[ValidateSet('UNVERIFIED','PS7_7_5_4_SOURCE_AUDITED')][string]$ProviderProfile='UNVERIFIED')
+    $plan = Get-WinSecRegistryPilotProjectionPlan $Document $ProviderProfile
+    # A plan is diagnostics only. Never return ready groups as a complete legacy view.
+    if (-not $plan.canProjectFully) {
+        foreach ($sourcePlan in $plan.sources) { if ($sourcePlan.blocks.Count -gt 0) { throw $sourcePlan.blocks[0].reason } }
+    }
     $definition = Get-WinSecRegistryPilotDefinitions
     $legacy = [ordered]@{}
     foreach ($source in @($definition.model.sources | Where-Object { $_.collector -ceq $Document.collector })) {
         $run = Get-WinSecContractField $Document.sourceRuns $source.id
         $dataset = Get-WinSecContractField $Document.datasets $source.id
-        if ($run.status -in @('ERROR','NOT_APPLICABLE')) { throw 'REGISTRY_PILOT_LEGACY_SOURCE_UNREPRESENTABLE' }
         $values = [ordered]@{}
         foreach ($property in @($definition.model.properties | Where-Object { $_.sourceRef -ceq $source.id })) {
             $state = Get-WinSecContractField $dataset.fieldStates $property.id
-            if ($state.availability -ceq 'UNAVAILABLE') { throw 'REGISTRY_PILOT_LEGACY_VALUE_UNREPRESENTABLE' }
             if ($state.availability -ceq 'COLLECTED') {
                 $descriptor = Get-WinSecContractField $Document.representations $state.representationRef
-                if ($state.registryKind -ceq 'ExpandString') { throw 'REGISTRY_PILOT_LEGACY_EXPANSION_UNVERIFIED' }
-                $compatible = switch -CaseSensitive ($state.registryKind) {
-                    'DWord' { $descriptor.encoding -ceq 'INTEGER' -and $descriptor.nativeType -cin @('System.Int32','System.UInt32') }
-                    'QWord' { $descriptor.encoding -ceq 'INTEGER' -and $descriptor.nativeType -cin @('System.Int64','System.UInt64') }
-                    'String' { $descriptor.encoding -ceq 'LITERAL' -and $descriptor.nativeType -ceq 'System.String' }
-                    'MultiString' { $descriptor.encoding -ceq 'LITERAL' -and $descriptor.shape -ceq 'ARRAY' }
-                    default { $false }
-                }
-                if (-not $compatible -and $descriptor.shape -cne 'NULL') { throw 'REGISTRY_PILOT_LEGACY_KIND_UNVERIFIED' }
                 $value = (Get-WinSecRegistryPilotMember $dataset.values $property.nativeProperty).value
-                $values[$property.nativeProperty] = ConvertFrom-WinSecNativeValue $value $descriptor
+                $decoded = ConvertFrom-WinSecNativeValue $value $descriptor
+                # Audited PS7 source reinterprets negative native DWORD/QWORD bits.
+                # Decimal arithmetic is exact here; no dynamic types or host inference.
+                if ($ProviderProfile -ceq 'PS7_7_5_4_SOURCE_AUDITED' -and $descriptor.encoding -ceq 'INTEGER' -and $value.StartsWith('-',[StringComparison]::Ordinal)) {
+                    if ($state.registryKind -ceq 'DWord') { $decoded=[uint32]([int64]$decoded + [int64]4294967296) }
+                    elseif ($state.registryKind -ceq 'QWord') { $decoded=[uint64]([decimal]$decoded + [decimal]::Parse('18446744073709551616',[Globalization.CultureInfo]::InvariantCulture)) }
+                }
+                $values[$property.nativeProperty] = $decoded
             }
         }
         $legacy[$source.dataProperty] = [ordered]@{ path = $source.path; exists = ($run.keyPresence -ceq 'PRESENT'); values = $values }

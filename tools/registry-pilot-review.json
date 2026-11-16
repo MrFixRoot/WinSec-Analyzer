@@ -1,0 +1,575 @@
+{
+  "kind": "WINSEC_REGISTRY_DOCUMENTARY_REVIEW_1",
+  "version": "1",
+  "definitionsSha256": "0bc38b0874022c2e0bdda4043d2aafc0432c4d2a2c23d22f24aea4385b8dd5a2",
+  "sources": {
+    "uac": {
+      "url": "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    },
+    "edgeSmart": {
+      "url": "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/smartscreenenabled",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    },
+    "edgePua": {
+      "url": "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/smartscreenpuaenabled",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    },
+    "lsa": {
+      "url": "https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/configuring-additional-lsa-protection",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    },
+    "removable": {
+      "url": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-removablestorage#removablestorageclasses_denyall_access_2",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    },
+    "shell": {
+      "url": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-smartscreen",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    },
+    "autorun": {
+      "url": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-autoplay",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    },
+    "provider": {
+      "url": "https://raw.githubusercontent.com/PowerShell/PowerShell/v7.5.4/src/System.Management.Automation/namespaces/RegistryProvider.cs",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    },
+    "wrapper": {
+      "url": "https://raw.githubusercontent.com/PowerShell/PowerShell/v7.5.4/src/System.Management.Automation/namespaces/RegistryWrapper.cs",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-15"
+    }
+  },
+  "propertyReviews": [
+    {
+      "propertyId": "windows.uac.policies.enableLUA",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.consentPromptBehaviorAdmin",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.consentPromptBehaviorUser",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1",
+        "3"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.promptOnSecureDesktop",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.filterAdministratorToken",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.enableInstallerDetection",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.enableSecureUIAPaths",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.enableVirtualization",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.validateAdminCodeSignatures",
+      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "references": [
+        "uac"
+      ],
+      "registryKind": null,
+      "registryValues": [
+        "0",
+        "1"
+      ],
+      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
+        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ]
+    },
+    {
+      "propertyId": "windows.uac.policies.localAccountTokenFilterPolicy",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.runAsPPL",
+      "state": "REGISTRY_PATH_NAME_KIND_AND_DOMAIN_DOCUMENTED",
+      "references": [
+        "lsa"
+      ],
+      "registryKind": "DWord",
+      "registryValues": [
+        "0",
+        "1",
+        "2"
+      ],
+      "valueDomainScope": "CONFIGURED_VALUE_NOT_EFFECTIVE_PROTECTION",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "constraints": [
+        {
+          "value": "2",
+          "documentation": "Windows 11 22H2 or later",
+          "nativeVerified": false
+        }
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.runAsPPLBoot",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.limitBlankPasswordUse",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.restrictAnonymous",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.restrictAnonymousSAM",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.noLMHash",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.disableDomainCreds",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.everyoneIncludesAnonymous",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.lsa.lmCompatibilityLevel",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.wdigest.useLogonCredential",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.autorun.noDriveTypeAutoRun",
+      "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
+      "references": [
+        "autorun"
+      ],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "ADMX_POLICY_NAME_AND_SYNCML_TYPE_ARE_NOT_NATIVE_VALUE_NAME_OR_KIND",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.autorun.noAutorun",
+      "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
+      "references": [
+        "autorun"
+      ],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "ADMX_POLICY_NAME_AND_SYNCML_TYPE_ARE_NOT_NATIVE_VALUE_NAME_OR_KIND",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.removableStorage.deny_All",
+      "state": "MACHINE_REGISTRY_PATH_NAME_DOCUMENTED_KIND_GAP",
+      "references": [
+        "removable"
+      ],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "ADMX_SYNCML_CHR_IS_NOT_REGISTRY_VALUE_KIND",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.remoteAssistance.fAllowToGetHelp",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.systemHardening.remoteAssistance.fAllowUnsolicited",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.smartScreen.explorer.smartScreenEnabled",
+      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "references": [],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "UNVERIFIED",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.smartScreen.policy.enableSmartScreen",
+      "state": "REGISTRY_PATH_NAME_AND_POLICY_DOMAIN_KIND_GAP",
+      "references": [
+        "shell"
+      ],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "CSP_INT_0_1_NOT_NATIVE_REGISTRY_KIND_PROOF",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.smartScreen.policy.shellSmartScreenLevel",
+      "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
+      "references": [
+        "shell"
+      ],
+      "registryKind": null,
+      "registryValues": null,
+      "valueDomainScope": "DO_NOT_MAP_CSP_OVERRIDE_INTEGER_TO_REGISTRY_STRING",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.smartScreen.edge.smartScreenEnabled",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED",
+      "references": [
+        "edgeSmart"
+      ],
+      "registryKind": "DWord",
+      "registryValues": [
+        "1"
+      ],
+      "valueDomainScope": "DOCUMENTED_EXAMPLE_NOT_EXHAUSTIVE_ENUM",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    },
+    {
+      "propertyId": "windows.smartScreen.edge.smartScreenPuaEnabled",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED",
+      "references": [
+        "edgePua"
+      ],
+      "registryKind": "DWord",
+      "registryValues": [
+        "1"
+      ],
+      "valueDomainScope": "DOCUMENTED_EXAMPLE_NOT_EXHAUSTIVE_ENUM",
+      "nativeValidation": "NOT_RUN",
+      "requiredFollowup": [
+        "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
+        "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ]
+    }
+  ],
+  "providerProfile": {
+    "id": "PS7_7_5_4_SOURCE_AUDITED",
+    "scope": "PUBLISHED_NONTRANSACTED_PS7_SOURCE_ONLY",
+    "sourceFiles": [
+      {
+        "sourceRef": "provider",
+        "versionTag": "v7.5.4",
+        "sha256": "a5eb76c4b811afe38b36d84fe311b81c1fe23f75663b35270cc2e1be3e0c5dcd",
+        "bytes": 156238,
+        "reviewMethod": "OFFICIAL_SOURCE_READ_NOT_EXECUTED"
+      },
+      {
+        "sourceRef": "wrapper",
+        "versionTag": "v7.5.4",
+        "sha256": "cd6a8c62a78cc3277e638eeb8f1b29fa7847385b3d51fb4f774687c5546daf3a",
+        "bytes": 12896,
+        "reviewMethod": "OFFICIAL_SOURCE_READ_NOT_EXECUTED"
+      }
+    ],
+    "installedProviderVerified": false,
+    "windowsPowerShell51Verified": false,
+    "signedDWordProjection": "ADD_2_POWER_32_IF_RAW_INT32_NEGATIVE",
+    "signedQWordProjection": "ADD_2_POWER_64_IF_RAW_INT64_NEGATIVE",
+    "expandStringProjection": "BLOCK_ENVIRONMENT_DEPENDENT_NO_CAPTURE_ENVIRONMENT",
+    "nativeValidation": "NOT_RUN"
+  },
+  "candidateProperties": [
+    {
+      "id": "windows.uac.policies.enableUIADesktopToggle",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "EnableUIADesktopToggle",
+      "reference": "uac",
+      "discovery": "DOCUMENTED_REGISTRY_NAME_AND_0_1_DOMAIN",
+      "registryKind": null,
+      "collection": "NOT_IMPLEMENTED_NOT_IN_ACTIVE_ALLOWLIST",
+      "nativeValidation": "NOT_RUN"
+    }
+  ],
+  "activeContractsChanged": false,
+  "nativeQueriesPerformed": false,
+  "canonicalWriterEnabled": false
+}
