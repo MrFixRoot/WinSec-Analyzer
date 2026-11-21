@@ -1,6 +1,6 @@
 {
   "kind": "WINSEC_REGISTRY_DOCUMENTARY_REVIEW_1",
-  "version": "1",
+  "version": "2",
   "definitionsSha256": "0bc38b0874022c2e0bdda4043d2aafc0432c4d2a2c23d22f24aea4385b8dd5a2",
   "sources": {
     "uac": {
@@ -47,16 +47,95 @@
       "url": "https://raw.githubusercontent.com/PowerShell/PowerShell/v7.5.4/src/System.Management.Automation/namespaces/RegistryWrapper.cs",
       "authority": "MICROSOFT_PRIMARY_SOURCE",
       "reviewedOn": "2026-11-15"
+    },
+    "documentary.FilterAdministratorToken": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/7c705718-f58e-4886-8057-37c8fd9aede1",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "8f41e83cfed76e8b8845f58efc7e23bed50addd13efd7c424e8089e158b9bf75",
+      "bytes": 36113
+    },
+    "documentary.ConsentPromptBehaviorAdmin": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/341747f5-6b5d-4d30-85fc-fa1cc04038d4",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "965ad6072b304dcf0f4e6fd6c922ec1a4964e2fd6ebd1130e8f56137d4fec538",
+      "bytes": 37848
+    },
+    "documentary.ConsentPromptBehaviorUser": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/15f4f7b3-d966-4ff4-8393-cb22ea1c3a63",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "ce99a2af44989030c8ca8bf5c8f42c7f6fc391be6d1873f7f731c5be7ae6a7d2",
+      "bytes": 36122
+    },
+    "documentary.EnableInstallerDetection": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/c2b4efc5-2fe8-4dc9-95f7-2417b3d4cc6d",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "c6aa6b3ff05b9d978ed95d56b09d33d36a4853a865d190e25a6de9c639238383",
+      "bytes": 35935
+    },
+    "documentary.ValidateAdminCodeSignatures": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/a9b816e0-075b-4674-a1a9-cecd1d9523e7",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "6d6098f00592fdc3004d73fb5816b3de62dd09067c9ae713d88a8283a3014114",
+      "bytes": 35922
+    },
+    "documentary.EnableLUA": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/958053ae-5397-4f96-977f-b7700ee461ec",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "f1a9341d8434b47b324efda3dcd9f21165fd20487c4aff72f2e26913542dc824",
+      "bytes": 35850
+    },
+    "documentary.PromptOnSecureDesktop": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/9ad50fd3-4d8d-4870-9f5b-978ce292b9d8",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "b4a71491c6061665a8e877ae5d1bf9d05ea51327b1dad03a006f0ff4ee82eefc",
+      "bytes": 35897
+    },
+    "documentary.EnableVirtualization": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/932a34b5-48e7-44c0-b6d2-a57aadef1799",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "bd052d82378ff95a241b616651ee1636259e0001d1bd5cfe0c2c2930f2e2dc1b",
+      "bytes": 36074
+    },
+    "documentary.modernUac": {
+      "url": "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "b487532c20b7a06dd5992a176e520260a09ef1bd859b21c271d9561547dc318d",
+      "bytes": 67160
+    },
+    "documentary.localAccounts": {
+      "url": "https://learn.microsoft.com/en-us/windows/security/identity-protection/access-control/local-accounts",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "19ee042b5620262e095cafa9bc37f33b3362c32a059533f40ea26fc89cdf3b8f",
+      "bytes": 82992
+    },
+    "documentary.workbook": {
+      "url": "https://download.microsoft.com/download/f600ceeb-5021-4ded-bbbc-2efa6327fecc/Windows11-24H2-V2.xlsx",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "310167df9344ebb37c341072f85c0f8642f4238829b9a40d12bf7ce6283afa57",
+      "bytes": 799945
     }
   },
   "propertyReviews": [
     {
       "propertyId": "windows.uac.policies.enableLUA",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_NAME_KEY_AND_KIND_DOCUMENTED_PROTOCOL_SCOPE",
       "references": [
-        "uac"
+        "uac",
+        "documentary.EnableLUA",
+        "documentary.workbook"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1"
@@ -66,16 +145,61 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
-        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+        "PROTOCOL_DECLARATION_IS_NOT_INSTALLED_WINDOWS11_PROVIDER_ATTESTATION"
+      ],
+      "documentaryTypeProof": {
+        "keyWithoutHive": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "EnableLUA",
+        "registryKind": "DWord",
+        "registryValues": [
+          "0",
+          "1"
+        ],
+        "proofScope": "PUBLISHED_PROTOCOL_DECLARATION_NOT_NATIVE_WINDOWS11_VALIDATION",
+        "sourceRef": "documentary.EnableLUA",
+        "hiveContextRef": "uac",
+        "nativeValidation": "NOT_RUN"
+      },
+      "valueDomainsBySource": [
+        {
+          "sourceRef": "documentary.EnableLUA",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "PROTOCOL_DECLARATION"
+        },
+        {
+          "sourceRef": "documentary.modernUac",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "MODERN_REGISTRY_TABLE"
+        }
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "EnableLUA",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E163",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.consentPromptBehaviorAdmin",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_NAME_KEY_AND_KIND_DOCUMENTED_PROTOCOL_SCOPE",
       "references": [
-        "uac"
+        "uac",
+        "documentary.ConsentPromptBehaviorAdmin",
+        "documentary.workbook"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1",
@@ -89,16 +213,73 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
-        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+        "PROTOCOL_DECLARATION_IS_NOT_INSTALLED_WINDOWS11_PROVIDER_ATTESTATION"
+      ],
+      "documentaryTypeProof": {
+        "keyWithoutHive": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "ConsentPromptBehaviorAdmin",
+        "registryKind": "DWord",
+        "registryValues": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "proofScope": "PUBLISHED_PROTOCOL_DECLARATION_NOT_NATIVE_WINDOWS11_VALIDATION",
+        "sourceRef": "documentary.ConsentPromptBehaviorAdmin",
+        "hiveContextRef": "uac",
+        "nativeValidation": "NOT_RUN"
+      },
+      "valueDomainsBySource": [
+        {
+          "sourceRef": "documentary.ConsentPromptBehaviorAdmin",
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "scope": "PROTOCOL_DECLARATION"
+        },
+        {
+          "sourceRef": "documentary.modernUac",
+          "values": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "scope": "MODERN_REGISTRY_TABLE"
+        }
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "ConsentPromptBehaviorAdmin",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E158",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.consentPromptBehaviorUser",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_NAME_KEY_AND_KIND_DOCUMENTED_PROTOCOL_SCOPE",
       "references": [
-        "uac"
+        "uac",
+        "documentary.ConsentPromptBehaviorUser",
+        "documentary.workbook"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1",
@@ -109,16 +290,63 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
-        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+        "PROTOCOL_DECLARATION_IS_NOT_INSTALLED_WINDOWS11_PROVIDER_ATTESTATION"
+      ],
+      "documentaryTypeProof": {
+        "keyWithoutHive": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "ConsentPromptBehaviorUser",
+        "registryKind": "DWord",
+        "registryValues": [
+          "0",
+          "1"
+        ],
+        "proofScope": "PUBLISHED_PROTOCOL_DECLARATION_NOT_NATIVE_WINDOWS11_VALIDATION",
+        "sourceRef": "documentary.ConsentPromptBehaviorUser",
+        "hiveContextRef": "uac",
+        "nativeValidation": "NOT_RUN"
+      },
+      "valueDomainsBySource": [
+        {
+          "sourceRef": "documentary.ConsentPromptBehaviorUser",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "PROTOCOL_DECLARATION"
+        },
+        {
+          "sourceRef": "documentary.modernUac",
+          "values": [
+            "0",
+            "1",
+            "3"
+          ],
+          "scope": "MODERN_REGISTRY_TABLE"
+        }
+      ],
+      "domainResolution": "KEEP_VERSIONED_DOMAINS_NO_VALUE_REJECTION",
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "ConsentPromptBehaviorUser",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E159",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.promptOnSecureDesktop",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_NAME_KEY_AND_KIND_DOCUMENTED_PROTOCOL_SCOPE",
       "references": [
-        "uac"
+        "uac",
+        "documentary.PromptOnSecureDesktop",
+        "documentary.workbook"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1"
@@ -128,16 +356,61 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
-        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+        "PROTOCOL_DECLARATION_IS_NOT_INSTALLED_WINDOWS11_PROVIDER_ATTESTATION"
+      ],
+      "documentaryTypeProof": {
+        "keyWithoutHive": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "PromptOnSecureDesktop",
+        "registryKind": "DWord",
+        "registryValues": [
+          "0",
+          "1"
+        ],
+        "proofScope": "PUBLISHED_PROTOCOL_DECLARATION_NOT_NATIVE_WINDOWS11_VALIDATION",
+        "sourceRef": "documentary.PromptOnSecureDesktop",
+        "hiveContextRef": "uac",
+        "nativeValidation": "NOT_RUN"
+      },
+      "valueDomainsBySource": [
+        {
+          "sourceRef": "documentary.PromptOnSecureDesktop",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "PROTOCOL_DECLARATION"
+        },
+        {
+          "sourceRef": "documentary.modernUac",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "MODERN_REGISTRY_TABLE"
+        }
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "PromptOnSecureDesktop",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E164",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.filterAdministratorToken",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_NAME_KEY_AND_KIND_DOCUMENTED_PROTOCOL_SCOPE",
       "references": [
-        "uac"
+        "uac",
+        "documentary.FilterAdministratorToken",
+        "documentary.workbook"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1"
@@ -147,16 +420,61 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
-        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+        "PROTOCOL_DECLARATION_IS_NOT_INSTALLED_WINDOWS11_PROVIDER_ATTESTATION"
+      ],
+      "documentaryTypeProof": {
+        "keyWithoutHive": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "FilterAdministratorToken",
+        "registryKind": "DWord",
+        "registryValues": [
+          "0",
+          "1"
+        ],
+        "proofScope": "PUBLISHED_PROTOCOL_DECLARATION_NOT_NATIVE_WINDOWS11_VALIDATION",
+        "sourceRef": "documentary.FilterAdministratorToken",
+        "hiveContextRef": "uac",
+        "nativeValidation": "NOT_RUN"
+      },
+      "valueDomainsBySource": [
+        {
+          "sourceRef": "documentary.FilterAdministratorToken",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "PROTOCOL_DECLARATION"
+        },
+        {
+          "sourceRef": "documentary.modernUac",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "MODERN_REGISTRY_TABLE"
+        }
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "FilterAdministratorToken",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E157",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.enableInstallerDetection",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_NAME_KEY_AND_KIND_DOCUMENTED_PROTOCOL_SCOPE",
       "references": [
-        "uac"
+        "uac",
+        "documentary.EnableInstallerDetection",
+        "documentary.workbook"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1"
@@ -166,14 +484,58 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
-        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+        "PROTOCOL_DECLARATION_IS_NOT_INSTALLED_WINDOWS11_PROVIDER_ATTESTATION"
+      ],
+      "documentaryTypeProof": {
+        "keyWithoutHive": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "EnableInstallerDetection",
+        "registryKind": "DWord",
+        "registryValues": [
+          "0",
+          "1"
+        ],
+        "proofScope": "PUBLISHED_PROTOCOL_DECLARATION_NOT_NATIVE_WINDOWS11_VALIDATION",
+        "sourceRef": "documentary.EnableInstallerDetection",
+        "hiveContextRef": "uac",
+        "nativeValidation": "NOT_RUN"
+      },
+      "valueDomainsBySource": [
+        {
+          "sourceRef": "documentary.EnableInstallerDetection",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "PROTOCOL_DECLARATION"
+        },
+        {
+          "sourceRef": "documentary.modernUac",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "MODERN_REGISTRY_TABLE"
+        }
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "EnableInstallerDetection",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E160",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.enableSecureUIAPaths",
       "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
       "references": [
-        "uac"
+        "uac",
+        "documentary.workbook"
       ],
       "registryKind": null,
       "registryValues": [
@@ -186,15 +548,29 @@
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
         "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "EnableSecureUIAPaths",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E162",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.enableVirtualization",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_NAME_KEY_AND_KIND_DOCUMENTED_PROTOCOL_SCOPE",
       "references": [
-        "uac"
+        "uac",
+        "documentary.EnableVirtualization",
+        "documentary.workbook"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1"
@@ -204,16 +580,61 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
-        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+        "PROTOCOL_DECLARATION_IS_NOT_INSTALLED_WINDOWS11_PROVIDER_ATTESTATION"
+      ],
+      "documentaryTypeProof": {
+        "keyWithoutHive": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "EnableVirtualization",
+        "registryKind": "DWord",
+        "registryValues": [
+          "0",
+          "1"
+        ],
+        "proofScope": "PUBLISHED_PROTOCOL_DECLARATION_NOT_NATIVE_WINDOWS11_VALIDATION",
+        "sourceRef": "documentary.EnableVirtualization",
+        "hiveContextRef": "uac",
+        "nativeValidation": "NOT_RUN"
+      },
+      "valueDomainsBySource": [
+        {
+          "sourceRef": "documentary.EnableVirtualization",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "PROTOCOL_DECLARATION"
+        },
+        {
+          "sourceRef": "documentary.modernUac",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "MODERN_REGISTRY_TABLE"
+        }
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "EnableVirtualization",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E165",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.validateAdminCodeSignatures",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_NAME_KEY_AND_KIND_DOCUMENTED_PROTOCOL_SCOPE",
       "references": [
-        "uac"
+        "uac",
+        "documentary.ValidateAdminCodeSignatures",
+        "documentary.workbook"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1"
@@ -223,21 +644,73 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX",
-        "REGISTRY_KIND_NOT_SPECIFIED_BY_REVIEWED_TABLE"
+        "PROTOCOL_DECLARATION_IS_NOT_INSTALLED_WINDOWS11_PROVIDER_ATTESTATION"
+      ],
+      "documentaryTypeProof": {
+        "keyWithoutHive": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "ValidateAdminCodeSignatures",
+        "registryKind": "DWord",
+        "registryValues": [
+          "0",
+          "1"
+        ],
+        "proofScope": "PUBLISHED_PROTOCOL_DECLARATION_NOT_NATIVE_WINDOWS11_VALIDATION",
+        "sourceRef": "documentary.ValidateAdminCodeSignatures",
+        "hiveContextRef": "uac",
+        "nativeValidation": "NOT_RUN"
+      },
+      "valueDomainsBySource": [
+        {
+          "sourceRef": "documentary.ValidateAdminCodeSignatures",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "PROTOCOL_DECLARATION"
+        },
+        {
+          "sourceRef": "documentary.modernUac",
+          "values": [
+            "0",
+            "1"
+          ],
+          "scope": "MODERN_REGISTRY_TABLE"
+        }
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "ValidateAdminCodeSignatures",
+          "hiveBasis": "COMPUTER_OR_USER_CONFIGURATION_COLUMN",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E161",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.localAccountTokenFilterPolicy",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
-      "registryKind": null,
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED",
+      "references": [
+        "documentary.localAccounts"
+      ],
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "REGISTRY_TYPE_AND_BINDING_PROOF_ONLY_DOMAIN_REQUIRES_SEPARATE_REFERENCE",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
-      ]
+      ],
+      "documentaryTypeProof": {
+        "path": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+        "nativeProperty": "LocalAccountTokenFilterPolicy",
+        "registryKind": "DWord",
+        "sourceRef": "documentary.localAccounts",
+        "nativeValidation": "NOT_RUN"
+      }
     },
     {
       "propertyId": "windows.systemHardening.lsa.runAsPPL",
@@ -281,7 +754,9 @@
     {
       "propertyId": "windows.systemHardening.lsa.limitBlankPasswordUse",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -289,12 +764,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "LimitBlankPasswordUse",
+          "hiveBasis": "EXPLICIT_MACHINE_CELL",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E73",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.lsa.restrictAnonymous",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -302,12 +791,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "RestrictAnonymous",
+          "hiveBasis": "EXPLICIT_MACHINE_CELL",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E120",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.lsa.restrictAnonymousSAM",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -315,12 +818,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "RestrictAnonymousSAM",
+          "hiveBasis": "EXPLICIT_MACHINE_CELL",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E119",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.lsa.noLMHash",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -328,12 +845,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "NoLMHash",
+          "hiveBasis": "EXPLICIT_MACHINE_CELL",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E129",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.lsa.disableDomainCreds",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -341,12 +872,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "DisableDomainCreds",
+          "hiveBasis": "EXPLICIT_MACHINE_CELL",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E121",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.lsa.everyoneIncludesAnonymous",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -354,12 +899,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "EveryoneIncludesAnonymous",
+          "hiveBasis": "EXPLICIT_MACHINE_CELL",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E122",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.lsa.lmCompatibilityLevel",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -367,6 +926,18 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "LmCompatibilityLevel",
+          "hiveBasis": "EXPLICIT_MACHINE_CELL",
+          "worksheetPart": "xl/worksheets/sheet3.xml",
+          "cell": "E131",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
@@ -386,7 +957,8 @@
       "propertyId": "windows.systemHardening.autorun.noDriveTypeAutoRun",
       "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
       "references": [
-        "autorun"
+        "autorun",
+        "documentary.workbook"
       ],
       "registryKind": null,
       "registryValues": null,
@@ -395,13 +967,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "nativeProperty": "NoDriveTypeAutoRun",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F129",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.autorun.noAutorun",
       "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
       "references": [
-        "autorun"
+        "autorun",
+        "documentary.workbook"
       ],
       "registryKind": null,
       "registryValues": null,
@@ -410,13 +995,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "nativeProperty": "NoAutorun",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F125",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.removableStorage.deny_All",
       "state": "MACHINE_REGISTRY_PATH_NAME_DOCUMENTED_KIND_GAP",
       "references": [
-        "removable"
+        "removable",
+        "documentary.workbook"
       ],
       "registryKind": null,
       "registryValues": null,
@@ -425,12 +1023,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\RemovableStorageDevices",
+          "nativeProperty": "Deny_All",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F3328",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.remoteAssistance.fAllowToGetHelp",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -438,12 +1050,26 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\Software\\policies\\Microsoft\\Windows NT\\Terminal Services",
+          "nativeProperty": "fAllowToGetHelp",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F3304",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.systemHardening.remoteAssistance.fAllowUnsolicited",
       "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
+      "references": [
+        "documentary.workbook"
+      ],
       "registryKind": null,
       "registryValues": null,
       "valueDomainScope": "UNVERIFIED",
@@ -451,6 +1077,18 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\Software\\policies\\Microsoft\\Windows NT\\Terminal Services",
+          "nativeProperty": "fAllowUnsolicited",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F3305",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
@@ -470,7 +1108,8 @@
       "propertyId": "windows.smartScreen.policy.enableSmartScreen",
       "state": "REGISTRY_PATH_NAME_AND_POLICY_DOMAIN_KIND_GAP",
       "references": [
-        "shell"
+        "shell",
+        "documentary.workbook"
       ],
       "registryKind": null,
       "registryValues": null,
@@ -479,13 +1118,36 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\System",
+          "nativeProperty": "EnableSmartScreen",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F3493",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        },
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\System",
+          "nativeProperty": "EnableSmartScreen",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F4480",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.smartScreen.policy.shellSmartScreenLevel",
       "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
       "references": [
-        "shell"
+        "shell",
+        "documentary.workbook"
       ],
       "registryKind": null,
       "registryValues": null,
@@ -494,13 +1156,36 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\System",
+          "nativeProperty": "ShellSmartScreenLevel",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F3493",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        },
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\System",
+          "nativeProperty": "ShellSmartScreenLevel",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F4480",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
       "propertyId": "windows.smartScreen.edge.smartScreenEnabled",
       "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED",
       "references": [
-        "edgeSmart"
+        "edgeSmart",
+        "documentary.workbook"
       ],
       "registryKind": "DWord",
       "registryValues": [
@@ -511,6 +1196,18 @@
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
+      ],
+      "workbookBindingProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Edge",
+          "nativeProperty": "SmartScreenEnabled",
+          "hiveBasis": "EXPLICIT_CELL_HIVE",
+          "worksheetPart": "xl/worksheets/sheet2.xml",
+          "cell": "F3495",
+          "registryKind": null,
+          "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
+          "sourceRef": "documentary.workbook"
+        }
       ]
     },
     {
@@ -571,5 +1268,28 @@
   ],
   "activeContractsChanged": false,
   "nativeQueriesPerformed": false,
-  "canonicalWriterEnabled": false
+  "canonicalWriterEnabled": false,
+  "updatedOn": "2026-11-21",
+  "priorReviewSha256": "1d065ffbae55c60ae33a5136345c07367e4ca153d9a6c1156065c23c8a8e1011",
+  "documentaryConflicts": [
+    {
+      "nativeProperty": "ConsentPromptBehaviorUser",
+      "protocol": [
+        "0",
+        "1"
+      ],
+      "modernTable": [
+        "0",
+        "1",
+        "3"
+      ],
+      "resolution": "KEEP_VERSIONED_DOMAINS_NO_VALUE_REJECTION"
+    }
+  ],
+  "documentaryWorkbook": {
+    "version": "Windows11-24H2-V2",
+    "landing": "https://www.microsoft.com/en-us/download/details.aspx?id=108294",
+    "bindingMatches": 24,
+    "proofScope": "PUBLISHED_BINDINGS_ONLY_NOT_REGISTRY_KIND_OR_NATIVE_AVAILABILITY"
+  }
 }

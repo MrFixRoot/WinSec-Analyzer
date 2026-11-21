@@ -108,6 +108,10 @@ Check ($doc.status -ceq 'PARTIAL' -and (Get-WinSecRegistryPilotProjectionPlan $d
 $before=Json $doc
 $rejected=$false;try {$null=Get-WinSecRegistryPilotProjectionPlan $doc -ProviderProfile 'PS51_GUESSED'} catch {$rejected=$true}
 Check ($rejected -and (Json $doc) -ceq $before) 'UNKNOWN_PROVIDER_PROFILE_NOT_ACCEPTED'
+$records=Results UAC;$records['uac.policies'].values.ConsentPromptBehaviorUser=@{registryKind='DWord';value=[int]3}
+$doc=Clone (Document UAC $records)
+$legacy=ConvertFrom-WinSecRegistryPilotLegacy $doc
+Check ($legacy.policies.values.ConsentPromptBehaviorUser -eq 3 -and $doc.datasets.'uac.policies'.fieldStates.'windows.uac.policies.consentPromptBehaviorUser'.quality -ceq 'UNINTERPRETED') 'VERSIONED_DOCUMENT_DOMAIN_CONFLICT_DOES_NOT_REJECT_OR_INTERPRET_VALUE_THREE'
 foreach ($caseProfile in @('unverified','ps7_7_5_4_source_audited')) {
     Fails {Get-WinSecRegistryPilotProjectionPlan $doc -ProviderProfile $caseProfile} 'REGISTRY_PILOT_PROVIDER_PROFILE'
     Fails {ConvertFrom-WinSecRegistryPilotLegacy $doc -ProviderProfile $caseProfile} 'REGISTRY_PILOT_PROVIDER_PROFILE'

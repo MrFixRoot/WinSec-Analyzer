@@ -35,7 +35,7 @@ class RegistryDocumentaryReviewTests(unittest.TestCase):
         rows = {row['propertyId']: row for row in self.review['propertyReviews']}
         self.assertIsNone(rows['windows.systemHardening.removableStorage.deny_All']['registryKind'])
         self.assertIsNone(rows['windows.smartScreen.policy.enableSmartScreen']['registryKind'])
-        self.assertEqual(sum(row['registryKind'] is not None for row in rows.values()), 3)
+        self.assertEqual(sum(row['registryKind'] is not None for row in rows.values()), 12)
         self.assertFalse(self.review['nativeQueriesPerformed'])
         self.assertFalse(self.review['canonicalWriterEnabled'])
         self.assertFalse(self.review['activeContractsChanged'])
@@ -53,8 +53,25 @@ class RegistryDocumentaryReviewTests(unittest.TestCase):
             url = self.review['sources'][source['sourceRef']]['url']
             self.assertTrue(url.startswith('https://raw.githubusercontent.com/PowerShell/PowerShell/v7.5.4/'))
         for source in self.review['sources'].values():
-            self.assertIn(urlsplit(source['url']).hostname, {'learn.microsoft.com', 'raw.githubusercontent.com'})
+            self.assertIn(urlsplit(source['url']).hostname, {'learn.microsoft.com', 'raw.githubusercontent.com', 'download.microsoft.com'})
             self.assertNotIn('/answers/', source['url'])
+
+    def test_documented_types_have_bound_declarations_without_changing_native_maturity(self):
+        rows = {r['propertyId']: r for r in self.review['propertyReviews']}
+        for row in rows.values():
+            if 'documentaryTypeProof' in row:
+                proof = row['documentaryTypeProof']
+                self.assertEqual(proof['registryKind'], row['registryKind'])
+                self.assertIn(proof['sourceRef'], row['references'])
+                self.assertEqual(proof['nativeValidation'], 'NOT_RUN')
+        user = rows['windows.uac.policies.consentPromptBehaviorUser']
+        self.assertEqual([d['values'] for d in user['valueDomainsBySource']], [['0', '1'], ['0', '1', '3']])
+        self.assertIn('3', user['registryValues'])
+        self.assertEqual(user['domainResolution'], 'KEEP_VERSIONED_DOMAINS_NO_VALUE_REJECTION')
+        self.assertEqual(self.review['documentaryWorkbook']['bindingMatches'], 24)
+        self.assertNotIn('workbookBindingProofs', rows['windows.systemHardening.lsa.runAsPPL'])
+        self.assertNotIn('workbookBindingProofs', rows['windows.smartScreen.explorer.smartScreenEnabled'])
+        self.assertNotIn('workbookBindingProofs', rows['windows.smartScreen.edge.smartScreenPuaEnabled'])
 
 
 if __name__ == '__main__':
