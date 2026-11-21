@@ -64,11 +64,12 @@ class FirewallLabAnalysisTests(unittest.TestCase):
 
     def test_reverse_query_must_belong_to_same_store(self):
         report = self.fixture(); report['measurements'][0]['stageTimings']['nativeQueries'][1]['policyStore'] = 'PersistentStore'
-        with self.assertRaisesRegex(ValueError, 'Reverse query'):
+        with self.assertRaisesRegex(ValueError, 'query metadata'):
             self.analyze(report)
 
     def test_failed_reverse_query_cannot_confirm_association(self):
         report = self.fixture(); report['measurements'][0]['stageTimings']['nativeQueries'][1]['status'] = 'FAILED'
+        report['measurements'][0]['stageTimings']['nativeQueries'][1]['returned'] = None
         with self.assertRaisesRegex(ValueError, '1:1'):
             self.analyze(report)
 
@@ -94,3 +95,61 @@ class FirewallLabAnalysisTests(unittest.TestCase):
             'records': 1, 'fields': {'Package': {'present': 2, 'absent': 0, 'null': 0, 'clrTypes': {'System.String': 2}}}}}
         with self.assertRaisesRegex(ValueError, 'presence counts'):
             MODULE.analyze(report, {'properties': []}, {'groups': [{'sourceId': 'fwApplication', 'fields': {'Package': {'kind': 'REMAINDER'}}}]})
+
+    def test_boolean_and_truthy_strings_are_not_attestations(self):
+        for field, value in [('elevated', 'true'), ('writerActivated', 0), ('windowsValidatedPromotion', True)]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                report = self.fixture(); report[field] = value
+                self.analyze(report)
+        report = self.fixture(); report['authorization']['explicitHostMatch'] = 1
+        with self.assertRaises(ValueError):
+            self.analyze(report)
+
+    def test_nonfinite_negative_and_boolean_measurements_are_rejected(self):
+        for value in (float('nan'), float('inf'), -1, True, '1'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                report = self.fixture()
+                report['measurements'][0]['stageTimings']['nativeQueries'][0]['elapsedMs'] = value
+                self.analyze(report)
+        for name in ('rulesObserved', 'sampleLimit'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                report = self.fixture(); report['measurements'][0][name] = True
+                self.analyze(report)
+
+    def test_canonical_stages_cannot_be_filled_with_zero(self):
+        for name in ('canonicalNormalizationMs', 'canonicalValidationMs', 'legacyProjectionMs', 'canonicalSerializationMs'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'remain null'):
+                report = self.fixture(); report['measurements'][0]['stageTimings'][name] = 0
+                self.analyze(report)
+
+    def test_query_result_counts_and_indices_are_typed(self):
+        for value in (-1, True, None, 1.0):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                report = self.fixture()
+                report['measurements'][0]['stageTimings']['nativeQueries'][0]['returned'] = value
+                self.analyze(report)
+        report = self.fixture(); report['measurements'][0]['associationLedger'][0]['reverseQueryIndex'] = True
+        with self.assertRaisesRegex(ValueError, 'reverse query'):
+            self.analyze(report)
+
+    def test_observations_outside_layout_must_still_be_consistent(self):
+        report = self.fixture(); report['measurements'][0]['nativeTypeObservations'] = {'fwApplication': {
+            'records': 1, 'fields': {'Package': {'present': 1, 'absent': 0, 'null': 0,
+                                             'clrTypes': {'System.String': -1}}}}}
+        with self.assertRaisesRegex(ValueError, 'CLR type count'):
+            self.analyze(report)
+
+    def test_query_proof_cannot_be_reused_for_another_rule(self):
+        report = self.fixture(); m = report['measurements'][0]; m['rulesObserved'] = 2
+        second = copy.deepcopy(m['associationLedger'][0]); second['ruleOrdinal'] = 1
+        m['associationLedger'].append(second)
+        with self.assertRaisesRegex(ValueError, 'reused'):
+            self.analyze(report)
+
+    def test_unknown_operations_and_outcomes_do_not_become_observations(self):
+        report = self.fixture(); report['measurements'][0]['stageTimings']['nativeQueries'][0]['operation'] = 'RemoteRules'
+        with self.assertRaisesRegex(ValueError, 'query metadata'):
+            self.analyze(report)
+        report = self.fixture(); report['measurements'][0]['associationLedger'][0]['outcome'] = 'GUESSED'
+        with self.assertRaisesRegex(ValueError, 'outcome'):
+            self.analyze(report)

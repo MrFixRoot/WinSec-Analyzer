@@ -3,23 +3,68 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
+import re
 from pathlib import Path
 
 
 OPERATIONS = {'fwPorts': 'Ports', 'fwAddresses': 'Addresses',
               'fwApplication': 'Application', 'fwService': 'Service'}
+QUERY_OPERATIONS = {'Profiles', 'Rules', *OPERATIONS.values(),
+                    *('Reverse' + name for name in OPERATIONS.values())}
+ASSOCIATION_OUTCOMES = {'API_ASSOCIATION_CONFIRMED', 'API_ASSOCIATION_CONFIRMED_ORIGIN_UNAVAILABLE',
+    'ASSOCIATION_ABSENT', 'ASSOCIATION_AMBIGUOUS', 'REVERSE_ASSOCIATION_ABSENT',
+    'REVERSE_ASSOCIATION_AMBIGUOUS', 'IDENTITY_UNAVAILABLE', 'REVERSE_IDENTITY_MISMATCH',
+    'REVERSE_ORIGIN_MISMATCH', 'ASSOCIATION_QUERY_FAILED'}
+
+
+def count(value, label):
+    if type(value) is not int or value < 0:
+        raise ValueError('Invalid nonnegative integer: ' + label)
+    return value
+
+
+def duration(value, label):
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise ValueError('Invalid finite nonnegative measurement: ' + label)
+    return value
+
+
+def validate_observations(observations):
+    # Validate every reported field, including fields outside a supplied layout.
+    for observation in observations.values():
+        records = count(observation['records'], 'records')
+        for info in observation['fields'].values():
+            present, absent, null = (count(info[name], name) for name in ('present', 'absent', 'null'))
+            if present + absent != records or null > present:
+                raise ValueError('Inconsistent native field presence counts')
+            if sum(count(n, 'CLR type count') for n in info['clrTypes'].values()) != present - null:
+                raise ValueError('Inconsistent CLR observation counts')
+            for name in ('arrayItems', 'undefinedEnumValues', 'otherRepresentations'):
+                if name in info:
+                    count(info[name], name)
+            for name in ('arrayRanks', 'arrayElementTypes', 'admittedTokensObserved'):
+                for n in info.get(name, {}).values():
+                    count(n, name)
+            minimum, maximum = info.get('arrayMinLength'), info.get('arrayMaxLength')
+            if (minimum is None) != (maximum is None):
+                raise ValueError('Inconsistent array length bounds')
+            if minimum is not None and count(minimum, 'arrayMinLength') > count(maximum, 'arrayMaxLength'):
+                raise ValueError('Inconsistent array length bounds')
 
 
 def analyze(report, catalog, layout):
-    if report.get('reportKind') != 'FIREWALL_LAB_AGGREGATE' or not report.get('elevated'):
+    if report.get('reportKind') != 'FIREWALL_LAB_AGGREGATE' or report.get('elevated') is not True:
         raise ValueError('Expected elevated aggregate Firewall lab report')
     runtime = report['powerShell']
-    if not runtime['version'].startswith('5.1.') or runtime['processBitness'] != 64:
+    if not re.fullmatch(r'5\.1\.[0-9]+(?:\.[0-9]+)?', runtime['version']) or type(runtime['processBitness']) is not int or runtime['processBitness'] != 64:
         raise ValueError('Native lab runtime must be Windows PowerShell 5.1 x64')
-    if report['os']['build'] < 22000 or report['os']['installationType'] != 'Client':
+    if count(report['os']['build'], 'OS build') < 22000 or report['os']['installationType'] != 'Client':
         raise ValueError('Unsupported saved Windows context')
-    if not report.get('authorization', {}).get('explicitHostMatch') or report.get('writerActivated'):
+    if report.get('authorization', {}).get('explicitHostMatch') is not True or report.get('writerActivated', False) is not False:
         raise ValueError('Authorization/writer state mismatch')
+    if report.get('windowsValidatedPromotion', False) is not False:
+        raise ValueError('Lab reports cannot promote Windows validation')
     properties = {x['id']: x for x in catalog['properties']}
     stores, matrix, extras = [], [], []
     seen = set()
@@ -28,32 +73,65 @@ def analyze(report, catalog, layout):
         if store not in ('ActiveStore', 'PersistentStore') or store in seen:
             raise ValueError('Unexpected or duplicate PolicyStore')
         seen.add(store)
-        if not 1 <= m['sampleLimit'] <= 25 or m['rulesObserved'] > m['sampleLimit']:
+        if not 1 <= count(m['sampleLimit'], 'sampleLimit') <= 25 or count(m['rulesObserved'], 'rulesObserved') > m['sampleLimit']:
             raise ValueError('Sample exceeds authorized scope')
         queries = m['stageTimings']['nativeQueries']
+        validate_observations(m['nativeTypeObservations'])
+        for name in ('elapsedMs',):
+            if name in m:
+                duration(m[name], name)
+        for name in ('filtersObserved', 'profilesObserved', 'nativeQueryAttempts', 'identityCollisions',
+                     'identityUnavailable', 'filterKeyCollisions', 'filterIdentityMissing',
+                     'workingSetBeforeBytes', 'workingSetAfterBytes', 'sampledPeakWorkingSetBytes',
+                     'estimatedAllowlistedLegacyJsonBytes', 'complexFieldsOmittedFromEstimate'):
+            if name in m:
+                count(m[name], name)
+        for name in ('associationCheckMs', 'allowlistedSizeEstimationMs'):
+            duration(m['stageTimings'][name], name)
+        for name in ('canonicalNormalizationMs', 'canonicalValidationMs', 'legacyProjectionMs', 'canonicalSerializationMs'):
+            if m['stageTimings'].get(name) is not None:
+                raise ValueError('Canonical stages are not implemented; timings must remain null')
+        if m['stageTimings']['canonicalProcessingState'] != 'NOT_IMPLEMENTED_NOT_RUN':
+            raise ValueError('Unverified canonical processing state')
+        for q in queries:
+            duration(q['elapsedMs'], 'query elapsedMs')
+            if q['policyStore'] != store or q['operation'] not in QUERY_OPERATIONS or q['status'] not in ('SUCCEEDED', 'FAILED'):
+                raise ValueError('Invalid query metadata')
+            if q['status'] == 'SUCCEEDED':
+                count(q['returned'], 'returned')
+            elif q['returned'] is not None:
+                raise ValueError('Failed query must not report a completed result count')
+        linked_queries = {}
         for row in m['associationLedger']:
-            if not 0 <= row['ruleOrdinal'] < m['rulesObserved'] or row['source'] not in OPERATIONS:
+            if count(row['ruleOrdinal'], 'ruleOrdinal') >= m['rulesObserved'] or row['source'] not in OPERATIONS:
                 raise ValueError('Invalid association ledger reference')
+            if row['outcome'] not in ASSOCIATION_OUTCOMES:
+                raise ValueError('Unknown association outcome')
             if row['method'] != 'AssociatedNetFirewallRule':
                 raise ValueError('Unverified association method')
             forward = row['forwardQueryIndex']
-            if not isinstance(forward, int) or not 0 <= forward < len(queries):
+            if type(forward) is not int or not 0 <= forward < len(queries):
                 raise ValueError('Missing forward query')
             if queries[forward]['operation'] != OPERATIONS[row['source']] or queries[forward]['policyStore'] != store:
                 raise ValueError('Forward query mismatch')
             reverse = row.get('reverseQueryIndex')
             if reverse is not None:
-                if not isinstance(reverse, int) or not 0 <= reverse < len(queries):
+                if type(reverse) is not int or not 0 <= reverse < len(queries):
                     raise ValueError('Missing reverse query')
                 if queries[reverse]['operation'] != 'Reverse' + OPERATIONS[row['source']] or queries[reverse]['policyStore'] != store:
                     raise ValueError('Reverse query mismatch')
+            for index in (forward, reverse):
+                if index is None:
+                    continue
+                entity = (row['ruleOrdinal'], row['source'])
+                if index in linked_queries and linked_queries[index] != entity:
+                    raise ValueError('Association query reused for a different rule or source')
+                linked_queries[index] = entity
             if row['outcome'] == 'API_ASSOCIATION_CONFIRMED':
                 if reverse is None or any(queries[i]['status'] != 'SUCCEEDED' or queries[i]['returned'] != 1 for i in (forward, reverse)):
                     raise ValueError('Confirmed association lacks successful 1:1 queries')
         operations = {}
         for q in queries:
-            if q['policyStore'] != store or q['elapsedMs'] < 0:
-                raise ValueError('Invalid query metadata')
             group = operations.setdefault(q['operation'], {'calls': 0, 'elapsedMs': 0, 'returned': 0, 'failures': 0})
             group['calls'] += 1; group['elapsedMs'] += q['elapsedMs']
             group['returned'] += q['returned'] or 0; group['failures'] += q['status'] != 'SUCCEEDED'
@@ -61,11 +139,6 @@ def analyze(report, catalog, layout):
             source = g['sourceId']; observation = m['nativeTypeObservations'].get(source)
             for field, destination in g['fields'].items():
                 info = observation['fields'].get(field) if observation else None
-                if info:
-                    if info['present'] + info['absent'] != observation['records'] or info['null'] > info['present']:
-                        raise ValueError('Inconsistent native field presence counts')
-                    if sum(info['clrTypes'].values()) != info['present'] - info['null']:
-                        raise ValueError('Inconsistent CLR observation counts')
                 prop = properties.get(destination.get('propertyId'))
                 matrix.append({'policyStore': store, 'source': source, 'legacyField': field,
                                'destination': destination['kind'], 'propertyId': destination.get('propertyId'),
