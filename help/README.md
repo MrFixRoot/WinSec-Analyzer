@@ -46,3 +46,4 @@ Reportar una captura guardada:
     Elige un formato; Json es el predeterminado. All crea los tres archivos.
     Html resume los estados y muestra el indice tecnico; Csv permite filtrar sus filas.
     Los reportes se guardan en la captura, sin ejecutar otro escaneo.
+    -Snapshot elige la captura; las rutas relativas usan el directorio actual de PowerShell.

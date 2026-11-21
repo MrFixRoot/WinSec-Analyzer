@@ -62,7 +62,7 @@
             try {
                 $fn=Get-Command -Name $agent.function -CommandType Function -ErrorAction Stop
                 $payload=& $fn.Name -Deep:$Deep -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable collectorWarnings
-                if ($null -eq $payload -or $null -eq $payload.status) { throw 'Collector devolvio una estructura invalida.' }
+                if ($null -eq $payload -or $payload -is [array] -or $null -eq $payload.status) { throw 'Collector debe devolver un unico payload valido.' }
                 $payload=New-WinSecPayload -Data $payload.data -Sources @($payload.sources) -Warnings @(@($payload.warnings)+@($collectorWarnings) | Select-Object -Unique) -Status $payload.status
             } catch {
                 $payload=New-WinSecPayload -Data ([ordered]@{}) -Sources @() -Warnings @(@($collectorWarnings)+@($_.Exception.Message)) -Status 'ERROR'

@@ -1,7 +1,7 @@
 ﻿function Get-WinSecOutputRoot {
     param([string]$OutputRoot)
     if ($OutputRoot) {
-        $requested=[System.IO.Path]::GetFullPath($OutputRoot)
+        $requested=Resolve-WinSecJsonFilePath $OutputRoot
         $project=[System.IO.Path]::GetFullPath($script:WinSecRoot).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
         if ($requested.TrimEnd([IO.Path]::DirectorySeparatorChar) -eq $project.TrimEnd([IO.Path]::DirectorySeparatorChar)) {
             throw 'OutputRoot no puede ser la raiz del repositorio.'
@@ -18,7 +18,42 @@
     return (Join-Path $script:WinSecRoot 'device')
 }
 
+function Resolve-WinSecJsonFilePath {
+    param([Parameter(Mandatory)][string]$Path)
+    $provider=$null;$drive=$null
+    $resolved=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path,[ref]$provider,[ref]$drive)
+    if ($provider.Name -ne 'FileSystem') {throw 'JSON requiere una ruta del sistema de archivos.'}
+    return [IO.Path]::GetFullPath($resolved)
+}
+
+function Get-WinSecJsonWriteMutexName {
+    param([Parameter(Mandatory)][string]$Path)
+    $full=(Resolve-WinSecJsonFilePath $Path).ToUpperInvariant()
+    $algorithm=[Security.Cryptography.SHA256]::Create()
+    try {$digest=$algorithm.ComputeHash([Text.Encoding]::UTF8.GetBytes($full))} finally {$algorithm.Dispose()}
+    return ('Global\WinSecAnalyzerJson_'+([BitConverter]::ToString($digest).Replace('-','')))
+}
+
 function Save-WinSecJson {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value)
+    # Same normalized path => one writer across PS5.1/7 processes and sessions.
+    # This guards one file write, not a read/modify/write snapshot transaction.
+    $Path=Resolve-WinSecJsonFilePath $Path
+    $mutex=New-Object Threading.Mutex($false,(Get-WinSecJsonWriteMutexName $Path))
+    $owned=$false
+    try {
+        try {$owned=$mutex.WaitOne(10000)} catch {
+            if ($_.Exception.GetBaseException() -isnot [Threading.AbandonedMutexException]) {throw}
+            $owned=$true # WaitOne grants ownership when reporting abandonment.
+        }
+        if (-not $owned) {throw [IO.IOException]::new('Tiempo de espera agotado: otro proceso escribe este JSON.')}
+        return (Save-WinSecJsonUnderLock -Path $Path -Value $Value)
+    } finally {
+        try {if ($owned) {$mutex.ReleaseMutex()}} finally {$mutex.Dispose()}
+    }
+}
+
+function Save-WinSecJsonUnderLock {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value)
     $parent=Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $parent)) { [void](New-Item -ItemType Directory -Path $parent -Force) }
@@ -41,7 +76,12 @@ function Save-WinSecJson {
                 $code=$cause.HResult -band 0xffff
                 # Windows readers can briefly block replacement. Keep the validated
                 # temporary JSON and retry only sharing/locking/replace conflicts.
-                if ($attempt -ge 3 -or $cause -isnot [IO.IOException] -or $code -notin @(32,33,1175) -or -not (Test-Path -LiteralPath $temp)) { throw }
+                # A second creator can win between Test-Path and Move. Retry as
+                # Replace only when that destination now exists; never hide a
+                # missing parent or an unrelated permanent IO error.
+                $createRace=$code -in @(80,183) -and (Test-Path -LiteralPath $Path)
+                if ($attempt -ge 3 -or $cause -isnot [IO.IOException] -or
+                    ($code -notin @(32,33,1175) -and -not $createRace) -or -not (Test-Path -LiteralPath $temp)) { throw }
                 Start-Sleep -Milliseconds (25*[math]::Pow(2,$attempt))
             }
         }
@@ -59,7 +99,7 @@ function Get-WinSecHash {
 function Get-WinSecSnapshotManifest {
     param([string]$Snapshot,[string]$OutputRoot)
     if ($Snapshot) {
-        $p=[System.IO.Path]::GetFullPath($Snapshot)
+        $p=Resolve-WinSecJsonFilePath $Snapshot
         if ((Test-Path -LiteralPath $p -PathType Container)) { $p=Join-Path $p 'manifest.json' }
         if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Snapshot no encontrado: $p" }
         $m=Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json

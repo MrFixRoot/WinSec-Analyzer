@@ -276,6 +276,7 @@ una, sin escribir esos signos en el comando.
 
 `-ReportFormat` admite `Json` (predeterminado), `Html`, `Csv` o `All`.
 Los reportes se crean dentro de la captura elegida y no ejecutan nuevos escaneos.
+Las rutas relativas de `-Snapshot` y `-OutputRoot` usan el directorio actual de PowerShell.
 HTML incluye un resumen de integridad y el indice tecnico; CSV contiene sus filas.
 `VERIFIED` indica que el archivo coincide con el SHA-256 registrado;
 `MISMATCH`, `MISSING` y `UNVERIFIED` indican diferencia, ausencia o falta de hash valido.

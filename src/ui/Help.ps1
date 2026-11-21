@@ -34,7 +34,8 @@ function Get-WinSecHelpLines {
         @('','Reportar una captura guardada:','    winsec -Report -ReportFormat [Json|Html|Csv|All]',
           '    Elige un formato; Json es el predeterminado. All crea los tres archivos.',
           '    Html resume los estados y muestra el indice tecnico; Csv permite filtrar sus filas.',
-          '    Los reportes se guardan en la captura, sin ejecutar otro escaneo.')
+          '    Los reportes se guardan en la captura, sin ejecutar otro escaneo.',
+          '    -Snapshot elige la captura; las rutas relativas usan el directorio actual de PowerShell.')
         return
     }
     $section=@($sections | Where-Object {$_.Domain -eq $resolved})[0]

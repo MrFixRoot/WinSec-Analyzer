@@ -11,6 +11,14 @@ POWERSHELL = shutil.which("powershell.exe") if os.name == "nt" else None
 
 class UiSessionTests(unittest.TestCase):
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_local_storage_atomicity(self):
+        self._check_powershell_script("StorageAtomic.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_synthetic_collection_boundary_for_all_registered_collectors(self):
+        self._check_powershell_script("CollectionBoundary.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_saved_snapshot_reporting(self):
         self._check_powershell_script("Reporting.Tests.ps1")
 
