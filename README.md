@@ -42,7 +42,7 @@ volver a ejecutar consultas al equipo.
    **no vuelve a consultar Windows**.
 3. **Correlate (`-r 1..4` o `-r` para todas)**: une configuraciones del MISMO
    snapshot, registra evidencia faltante y produce observaciones para revision.
-4. **Report (`-Report`)**: crea un indice JSON de lo recolectado y analizado.
+4. **Report (`-Report`)**: crea un indice JSON, HTML o CSV de lo recolectado y analizado.
 
 Un collector **no asigna PASS/FAIL**. Ese estado es exclusivo de reglas de
 WinSec Baseline explicitas, verificadas y compatibles con la edicion/perfil.
@@ -269,9 +269,19 @@ una, sin escribir esos signos en el comando.
 .\run.ps1 -a windowsDefender -n -Snapshot 'D:\WinSec-Private-Evidence\captura\manifest.json'
 .\run.ps1 -List
 .\run.ps1 -Report
+.\run.ps1 -Report -ReportFormat All -Snapshot 'D:\WinSec-Private-Evidence\captura\manifest.json'
 .\run.ps1 -Help
 .\run.ps1 network -Help
 ```
+
+`-ReportFormat` admite `Json` (predeterminado), `Html`, `Csv` o `All`.
+Los reportes se crean dentro de la captura elegida y no ejecutan nuevos escaneos.
+HTML incluye un resumen de integridad y el indice tecnico; CSV contiene sus filas.
+`VERIFIED` indica que el archivo coincide con el SHA-256 registrado;
+`MISMATCH`, `MISSING` y `UNVERIFIED` indican diferencia, ausencia o falta de hash valido.
+Los resultados derivados llevan `HASHED_DERIVED_OUTPUT`: se registra su hash actual.
+Estos estados no acreditan cumplimiento ni autentican al proveedor.
+En CSV, los textos que podrian interpretarse como formulas llevan un apostrofo inicial.
 
 En el menu, la ayuda se abre con la tecla F1, sin escribir `help` ni pulsar
 Enter. F1 tambien funciona al consultar resultados. Fuera del menu,

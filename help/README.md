@@ -40,3 +40,9 @@ Correlacion 4: System Security + Logging & Auditing
     winsec -r 4
 Correlacion 5: Ejecuta las correlaciones 1, 2, 3 y 4
     winsec -r
+
+Reportar una captura guardada:
+    winsec -Report -ReportFormat [Json|Html|Csv|All]
+    Elige un formato; Json es el predeterminado. All crea los tres archivos.
+    Html resume los estados y muestra el indice tecnico; Csv permite filtrar sus filas.
+    Los reportes se guardan en la captura, sin ejecutar otro escaneo.

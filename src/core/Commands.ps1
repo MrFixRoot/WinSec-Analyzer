@@ -64,6 +64,7 @@ function winsec {
         [switch]$Deep,
         [switch]$List,
         [switch]$Report,
+        [ValidateSet('Json','Html','Csv','All')][string]$ReportFormat='Json',
         [switch]$NoBanner,
         [Alias('h')][switch]$Help,
         [Parameter(DontShow=$true)]$Session,
@@ -71,6 +72,7 @@ function winsec {
         [Parameter(DontShow=$true)][switch]$ElevationAttempted
     )
     if (-not (Initialize-WinSecExecution -Parameters $PSBoundParameters -NonInteractive:$NonInteractive -ElevationAttempted:$ElevationAttempted)) { return }
+    if ($PSBoundParameters.ContainsKey('ReportFormat') -and -not $Report) { throw 'ReportFormat requiere -Report.' }
     if ($Nist -and $WinSecBaseline) { throw 'Selecciona un solo framework: -n para NIST CSF o -w para WinSec Baseline.' }
     if ($Analyze -and -not ($Nist -or $WinSecBaseline)) { throw 'Usa winsec -a <control|seccion> -n o -w; un solo framework por comando.' }
     if (($Nist -or $WinSecBaseline) -and -not $Analyze) { throw 'Indica el objetivo con -a <control|seccion>.' }
@@ -133,7 +135,7 @@ function winsec {
     if ($Correlation -gt 0) { Invoke-WinSecNamedAnalysis -Correlation $Correlation -Snapshot $Snapshot -OutputRoot $OutputRoot -Session $Session }
     if ($Report) {
         $context=Get-WinSecSnapshotManifest -Snapshot $Snapshot -OutputRoot $OutputRoot
-        [void](Invoke-WinSecReport -Context $context -Session $Session)
+        [void](Invoke-WinSecReport -Context $context -Session $Session -Format $ReportFormat)
     }
     if (-not $Scan -and -not $Analyze -and -not $Correlation -and -not $Report) {
         $null=Assert-WinSecWindows11

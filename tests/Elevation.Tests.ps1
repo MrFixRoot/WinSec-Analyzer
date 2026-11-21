@@ -119,7 +119,7 @@ try {
         [void](New-Item -ItemType Directory -Path $probe)
         $probeScript=@'
 [CmdletBinding()]
-param([switch]$Scan,[string]$Domain,[string]$Analyze,[string]$Collector,[string]$Snapshot,[string]$OutputRoot,[int]$Correlation,[switch]$Nist,[switch]$WinSecBaseline,[switch]$Deep,[switch]$NoBanner,[switch]$ElevationAttempted)
+param([switch]$Scan,[string]$Domain,[string]$Analyze,[string]$Collector,[string]$Snapshot,[string]$OutputRoot,[int]$Correlation,[switch]$Nist,[switch]$WinSecBaseline,[switch]$Deep,[switch]$NoBanner,[string]$ReportFormat,[switch]$ElevationAttempted)
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $values=@{}
 foreach ($key in $PSBoundParameters.Keys) {
@@ -136,7 +136,7 @@ foreach ($key in $PSBoundParameters.Keys) {
             Push-Location -LiteralPath $probe
             try {
                 $tricky='SYNTHETIC spaces '' quote " double $variable `tick ; & | < > Unicode '+[char]0x00f1+' \trailing\'
-                $parameters=@{Scan=[System.Management.Automation.SwitchParameter]$true;Domain='system';Analyze=$tricky;Collector='windowsDefender';Snapshot=$tricky;OutputRoot='.\relative folder\';Correlation=4;Nist=$true;WinSecBaseline=[System.Management.Automation.SwitchParameter]$false;Deep=$true;NoBanner=$true}
+                $parameters=@{Scan=[System.Management.Automation.SwitchParameter]$true;Domain='system';Analyze=$tricky;Collector='windowsDefender';Snapshot=$tricky;OutputRoot='.\relative folder\';Correlation=4;Nist=$true;WinSecBaseline=[System.Management.Automation.SwitchParameter]$false;Deep=$true;NoBanner=$true;ReportFormat='Html'}
                 $request=New-WinSecElevationRequest -Parameters $parameters
                 Assert-Test ($request.WorkingDirectory -eq $probe -and $request.ArgumentList -notmatch 'ExecutionPolicy|Bypass') 'Relaunch must preserve the working directory without changing execution policies.'
                 $info=New-Object Diagnostics.ProcessStartInfo

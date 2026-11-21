@@ -2,12 +2,13 @@ function Get-WinSecInputParameters {
     # Shared with the literal command parser; completion never invokes PowerShell.
     return @{
         Switches=@{s='Scan';scan='Scan';n='Nist';nist='Nist';w='WinSecBaseline';winsecbaseline='WinSecBaseline';r='Correlate';correlate='Correlate';deep='Deep';list='List';report='Report';nobanner='NoBanner'}
-        Values=@{a='Analyze';analyze='Analyze';domain='Domain';collector='Collector';snapshot='Snapshot';outputroot='OutputRoot';correlation='Correlation'}
+        Values=@{a='Analyze';analyze='Analyze';domain='Domain';collector='Collector';snapshot='Snapshot';outputroot='OutputRoot';correlation='Correlation';reportformat='ReportFormat'}
         Names=@{
             Scan=@('-s','-Scan');Analyze=@('-a','-Analyze');Nist=@('-n','-Nist');WinSecBaseline=@('-w','-WinSecBaseline')
             Correlate=@('-r','-Correlate');Deep=@('-Deep');List=@('-List');Report=@('-Report')
             NoBanner=@('-NoBanner');Domain=@('-Domain');Collector=@('-Collector')
             Snapshot=@('-Snapshot');OutputRoot=@('-OutputRoot');Correlation=@('-Correlation')
+            ReportFormat=@('-ReportFormat')
         }
     }
 }
@@ -79,6 +80,7 @@ function Get-WinSecCommandCompletion {
             'Domain' { $choices=$sectionNames+@('all') }
             'Collector' { $choices=@($controls | ForEach-Object {ConvertTo-WinSecControlName $_.id}) }
             'Correlation' { $choices=@('1','2','3','4','5') }
+            'ReportFormat' { if ($mode -eq 'Report') { $choices=@('Json','Html','Csv','All') } }
         }
     } elseif (-not $fragment.StartsWith('-') -and -not $parsed.ContainsKey('Domain') -and -not $parsed.ContainsKey('Collector') -and $mode -in @('Scan','Correlation')) {
         $choices=if ($mode -eq 'Scan') {$targets+@('all')} else {@('1','2','3','4')}
@@ -87,7 +89,7 @@ function Get-WinSecCommandCompletion {
             'Analyze' {@('Nist','WinSecBaseline','Snapshot','NoBanner')}
             'Scan' {@('Deep','Collector','NoBanner')}
             'Correlation' {@('Snapshot','NoBanner')}
-            'Report' {@('Snapshot','NoBanner')}
+            'Report' {@('ReportFormat','Snapshot','NoBanner')}
             'List' {@('NoBanner')}
             default {@('Scan','Analyze','Correlate','List','Report','Snapshot','OutputRoot','NoBanner','Domain','Collector','Correlation')}
         }

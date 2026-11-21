@@ -14,6 +14,7 @@ param(
     [switch]$Deep,
     [switch]$List,
     [switch]$Report,
+    [ValidateSet('Json','Html','Csv','All')][string]$ReportFormat='Json',
     [switch]$NoBanner,
     [Alias('h')][switch]$Help,
     [switch]$NonInteractive,

@@ -222,30 +222,37 @@ function Save-WinSecCorrelations {
 }
 
 function Invoke-WinSecReport {
-    param($Context,$Session)
-    $analyses=@()
-    $basePrefix=[IO.Path]::GetFullPath($Context.Base).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
-    # Read legacy results when present, without creating or modifying their directories.
-    foreach ($relativeRoot in @('export','correlations','analysis')) {
-        $root=Join-Path $Context.Base $relativeRoot
-        if (Test-Path -LiteralPath $root) {
-            $analyses+=@(Get-ChildItem -LiteralPath $root -Filter '*.json' -File -Recurse | ForEach-Object {
-                $relative=$_.FullName.Substring($basePrefix.Length).Replace('\','/')
-                [ordered]@{ name=$_.Directory.Name; file=$_.Name; path=$relative; sha256=(Get-WinSecHash -Path $_.FullName) }
-            })
-        }
-    }
+    param($Context,$Session,[ValidateSet('Json','Html','Csv','All')][string]$Format='Json')
+    if ($Context.Manifest.os.family -ne 'Windows11' -or [int]$Context.Manifest.os.build -lt 22000) { throw 'Solo se reportan snapshots de Windows 11.' }
+    $productType=Get-WinSecOptionalField $Context.Manifest.os 'productType'
+    if ($null -ne $productType -and [int]$productType -ne 1) { throw 'El snapshot no corresponde a Windows 11 cliente.' }
+    $null=Get-WinSecOutputRoot -OutputRoot $Context.Base
+    $analyses=@(Get-WinSecReportAnalyses -Base $Context.Base)
     $report=[ordered]@{
+        schemaVersion='1'; scope=[ordered]@{type='snapshot';id=[string]$Context.Manifest.runId};
         reportType='WinSec Evidence Index'; generatedAtUtc=(Get-Date).ToUniversalTime().ToString('o');
         host=$Context.Manifest.host; sourceRunId=$Context.Manifest.runId;
         collectionStatus=$Context.Manifest.status; collectorCount=@($Context.Manifest.collectors).Count;
         collectors=$Context.Manifest.collectors; analyses=$analyses;
         note='Indice de evidencias; ninguna certificacion de cumplimiento es implicita.'
     }
-    $path=Join-Path $Context.Base ('report-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')+'.report.json')
-    $created=-not (Test-Path -LiteralPath $path)
-    [void](Save-WinSecJson -Path $path -Value $report)
-    if ($created) { Add-WinSecNotification -Session $Session -Message ('File created: '+[IO.Path]::GetFileName($path)) }
-    Write-Host ('Reporte guardado: '+$path) -ForegroundColor Cyan
-    return $path
+    $stem='report-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssfffZ')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
+    $formats=if ($Format -eq 'All') {@('Json','Html','Csv')} else {@($Format)}
+    # Build all requested representations before writing any result.
+    $content=@{}
+    if ($Format -ne 'Json') { $rows=@(Get-WinSecReportRows -Report $report -Base $Context.Base) }
+    foreach ($kind in $formats) {
+        $content[$kind]=switch ($kind) {
+            'Json' {(ConvertTo-Json -InputObject $report -Depth 40)+[Environment]::NewLine}
+            'Html' {ConvertTo-WinSecReportHtml -Report $report -Rows $rows}
+            'Csv' {ConvertTo-WinSecReportCsv -Report $report -Rows $rows}
+        }
+    }
+    foreach ($kind in $formats) {
+        $path=Join-Path $Context.Base ($stem+'.report.'+$kind.ToLowerInvariant())
+        Save-WinSecReportText -Path $path -Text $content[$kind]
+        Add-WinSecNotification -Session $Session -Message ('File created: '+[IO.Path]::GetFileName($path))
+        Write-Host ('Reporte guardado: '+$path) -ForegroundColor Cyan
+        $path
+    }
 }
