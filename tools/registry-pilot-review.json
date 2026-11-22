@@ -1,6 +1,6 @@
 {
   "kind": "WINSEC_REGISTRY_DOCUMENTARY_REVIEW_1",
-  "version": "4",
+  "version": "5",
   "definitionsSha256": "0bc38b0874022c2e0bdda4043d2aafc0432c4d2a2c23d22f24aea4385b8dd5a2",
   "sources": {
     "uac": {
@@ -154,6 +154,25 @@
       "bytes": 53413,
       "authority": "MICROSOFT_PRIMARY_SOURCE",
       "reviewedOn": "2026-11-21"
+    },
+    "admx.windows11v24h2v2": {
+      "url": "https://download.microsoft.com/download/bdb3aa7b-4d8b-4e76-bb96-c99572d99c69/Administrative%20Templates%20(.admx)%20for%20Windows%2011%20May%202025%20Update-V2.msi",
+      "landing": "https://www.microsoft.com/en-us/download/details.aspx?id=108293",
+      "version": "Windows11-24H2-V2",
+      "sha256": "8c4ff1b631d056775c7d36b8ec04e96299a71a0e45af4d61d3b49c9cd94557dc",
+      "bytes": 14819328,
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-22"
+    },
+    "admx.literal": {
+      "url": "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/policy/element-1-decimal",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-22"
+    },
+    "admx.element": {
+      "url": "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/policy/element-decimal",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-22"
     }
   },
   "propertyReviews": [
@@ -1403,10 +1422,11 @@
     },
     {
       "propertyId": "windows.systemHardening.removableStorage.deny_All",
-      "state": "MACHINE_REGISTRY_PATH_NAME_DOCUMENTED_KIND_GAP",
+      "state": "MACHINE_REGISTRY_PATH_NAME_AND_ADMX_LITERAL_DOCUMENTED_KIND_GAP",
       "references": [
         "removable",
-        "documentary.workbook"
+        "documentary.workbook",
+        "admx.windows11v24h2v2"
       ],
       "registryKind": null,
       "registryValues": null,
@@ -1427,6 +1447,31 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
+      ],
+      "admxBindingAndLiteralProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\RemovableStorageDevices",
+          "nativeProperty": "Deny_All",
+          "policyId": "RemovableStorageClasses_DenyAll_Access_2",
+          "policyClass": "Machine",
+          "supportedOnRef": "windows:SUPPORTED_WindowsVista",
+          "declaredPolicyStates": {
+            "enabledValue": {
+              "literalType": "ADMX_UNSIGNED_INT",
+              "value": "1"
+            },
+            "disabledValue": {
+              "literalType": "ADMX_UNSIGNED_INT",
+              "value": "0"
+            }
+          },
+          "registryKind": null,
+          "proofScope": "ADMX_BINDING_AND_LITERAL_ONLY_NOT_REGISTRY_KIND_OR_EXHAUSTIVE_DOMAIN_OR_NATIVE_VALIDATION",
+          "member": "staging_RemovableStorage.admx",
+          "memberSha256": "f773d680781538b4caa7fe08bd03678295687d83df3612f3520a30486b2dcb6a",
+          "sourceRef": "admx.windows11v24h2v2",
+          "nativeValidation": "NOT_RUN"
+        }
       ]
     },
     {
@@ -1435,7 +1480,8 @@
       "references": [
         "documentary.workbook",
         "configuration.windows11v24h2",
-        "configuration.polFormat"
+        "configuration.polFormat",
+        "admx.windows11v24h2v2"
       ],
       "registryKind": "DWord",
       "registryValues": null,
@@ -1478,13 +1524,39 @@
         "nativeValidation": "NOT_RUN",
         "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
         "evidenceRef": "configurationTypeProofs/0"
-      }
+      },
+      "admxBindingAndLiteralProofs": [
+        {
+          "path": "HKLM\\Software\\policies\\Microsoft\\Windows NT\\Terminal Services",
+          "nativeProperty": "fAllowToGetHelp",
+          "policyId": "RA_Solicit",
+          "policyClass": "Machine",
+          "supportedOnRef": "windows:SUPPORTED_WindowsXP",
+          "declaredPolicyStates": {
+            "enabledValue": {
+              "literalType": "ADMX_UNSIGNED_INT",
+              "value": "1"
+            },
+            "disabledValue": {
+              "literalType": "ADMX_UNSIGNED_INT",
+              "value": "0"
+            }
+          },
+          "registryKind": null,
+          "proofScope": "ADMX_BINDING_AND_LITERAL_ONLY_NOT_REGISTRY_KIND_OR_EXHAUSTIVE_DOMAIN_OR_NATIVE_VALIDATION",
+          "member": "staging_RemoteAssistance.admx",
+          "memberSha256": "d0db8b6be20761c773136197a644eaab720abcbdfecc8df09ae1656fb0732174",
+          "sourceRef": "admx.windows11v24h2v2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ]
     },
     {
       "propertyId": "windows.systemHardening.remoteAssistance.fAllowUnsolicited",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "state": "MACHINE_REGISTRY_PATH_NAME_AND_ADMX_LITERAL_DOCUMENTED_KIND_GAP",
       "references": [
-        "documentary.workbook"
+        "documentary.workbook",
+        "admx.windows11v24h2v2"
       ],
       "registryKind": null,
       "registryValues": null,
@@ -1504,6 +1576,31 @@
           "registryKind": null,
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
+        }
+      ],
+      "admxBindingAndLiteralProofs": [
+        {
+          "path": "HKLM\\Software\\policies\\Microsoft\\Windows NT\\Terminal Services",
+          "nativeProperty": "fAllowUnsolicited",
+          "policyId": "RA_Unsolicit",
+          "policyClass": "Machine",
+          "supportedOnRef": "windows:SUPPORTED_WindowsXP",
+          "declaredPolicyStates": {
+            "enabledValue": {
+              "literalType": "ADMX_UNSIGNED_INT",
+              "value": "1"
+            },
+            "disabledValue": {
+              "literalType": "ADMX_UNSIGNED_INT",
+              "value": "0"
+            }
+          },
+          "registryKind": null,
+          "proofScope": "ADMX_BINDING_AND_LITERAL_ONLY_NOT_REGISTRY_KIND_OR_EXHAUSTIVE_DOMAIN_OR_NATIVE_VALIDATION",
+          "member": "staging_RemoteAssistance.admx",
+          "memberSha256": "d0db8b6be20761c773136197a644eaab720abcbdfecc8df09ae1656fb0732174",
+          "sourceRef": "admx.windows11v24h2v2",
+          "nativeValidation": "NOT_RUN"
         }
       ]
     },
@@ -1527,7 +1624,8 @@
         "shell",
         "documentary.workbook",
         "configuration.windows11v24h2",
-        "configuration.polFormat"
+        "configuration.polFormat",
+        "admx.windows11v24h2v2"
       ],
       "registryKind": "DWord",
       "registryValues": null,
@@ -1580,7 +1678,32 @@
         "nativeValidation": "NOT_RUN",
         "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
         "evidenceRef": "configurationTypeProofs/0"
-      }
+      },
+      "admxBindingAndLiteralProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\System",
+          "nativeProperty": "EnableSmartScreen",
+          "policyId": "EnableSmartScreen",
+          "policyClass": "Machine",
+          "supportedOnRef": "windows:SUPPORTED_Windows8",
+          "declaredPolicyStates": {
+            "enabledValue": {
+              "literalType": "ADMX_UNSIGNED_INT",
+              "value": "1"
+            },
+            "disabledValue": {
+              "literalType": "ADMX_UNSIGNED_INT",
+              "value": "0"
+            }
+          },
+          "registryKind": null,
+          "proofScope": "ADMX_BINDING_AND_LITERAL_ONLY_NOT_REGISTRY_KIND_OR_EXHAUSTIVE_DOMAIN_OR_NATIVE_VALIDATION",
+          "member": "staging_WindowsExplorer.admx",
+          "memberSha256": "fbefc74ad9346fc30259812dbdbea66c21ab02816c2978d0d4d1a018696b2655",
+          "sourceRef": "admx.windows11v24h2v2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ]
     },
     {
       "propertyId": "windows.smartScreen.policy.shellSmartScreenLevel",
@@ -1733,8 +1856,8 @@
   "activeContractsChanged": false,
   "nativeQueriesPerformed": false,
   "canonicalWriterEnabled": false,
-  "updatedOn": "2026-11-21",
-  "priorReviewSha256": "319e0eb4715b811db9dc1e72e329a384b0c49c12b465196c214ccf3e09f3673d",
+  "updatedOn": "2026-11-22",
+  "priorReviewSha256": "82f57c6777aa6c29e62eeddbd1dc3dafccf35a51dfb3a5c7052342a501484c17",
   "documentaryConflicts": [
     {
       "nativeProperty": "ConsentPromptBehaviorUser",
@@ -1765,5 +1888,28 @@
     "configurationValuesExported": false,
     "policiesImported": false,
     "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN"
+  },
+  "documentaryTemplates": {
+    "sourceRef": "admx.windows11v24h2v2",
+    "matchedProperties": 4,
+    "registryKindsPromoted": 0,
+    "policyLiteralsAreExhaustiveDomains": false,
+    "templatesInstalled": false,
+    "policiesApplied": false,
+    "nativeQueriesPerformed": false,
+    "members": {
+      "staging_RemovableStorage.admx": {
+        "sha256": "f773d680781538b4caa7fe08bd03678295687d83df3612f3520a30486b2dcb6a",
+        "bytes": 23268
+      },
+      "staging_RemoteAssistance.admx": {
+        "sha256": "d0db8b6be20761c773136197a644eaab720abcbdfecc8df09ae1656fb0732174",
+        "bytes": 7150
+      },
+      "staging_WindowsExplorer.admx": {
+        "sha256": "fbefc74ad9346fc30259812dbdbea66c21ab02816c2978d0d4d1a018696b2655",
+        "bytes": 43092
+      }
+    }
   }
 }

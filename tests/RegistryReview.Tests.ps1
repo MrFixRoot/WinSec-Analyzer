@@ -36,6 +36,17 @@ Check ($review.propertyReviews.Count -eq 30 -and $review.providerProfile.install
 Check (@($review.propertyReviews | Where-Object {$null -ne $_.registryKind}).Count -eq 25) 'TWENTY_FIVE_DOCUMENTED_TYPES_ARE_NOT_NATIVE_MATURITY'
 Check ($review.documentaryConfiguration.matchedProperties -eq 20 -and -not $review.documentaryConfiguration.policiesImported -and
     -not $review.documentaryConfiguration.configurationValuesExported) 'PUBLISHED_TYPES_DO_NOT_IMPORT_RULES_OR_ASSIGNMENTS'
+Check ($review.documentaryTemplates.matchedProperties -eq 4 -and $review.documentaryTemplates.registryKindsPromoted -eq 0 -and
+    -not $review.documentaryTemplates.policyLiteralsAreExhaustiveDomains -and -not $review.documentaryTemplates.templatesInstalled -and
+    -not $review.documentaryTemplates.policiesApplied -and -not $review.documentaryTemplates.nativeQueriesPerformed) 'ADMX_LITERAL_PROOFS_DO_NOT_PROMOTE_TYPES_OR_APPLY_POLICIES'
+$admxRows=@($review.propertyReviews | Where-Object {$null -ne $_.PSObject.Properties['admxBindingAndLiteralProofs']})
+Check ($admxRows.Count -eq 4 -and @($review.propertyReviews | Where-Object {$null -eq $_.registryKind}).Count -eq 5) 'ADMX_BINDINGS_KEEP_FIVE_TYPE_GAPS_EXPLICIT'
+foreach ($row in $admxRows) {
+    $proof=$row.admxBindingAndLiteralProofs[0]
+    Check ($proof.registryKind -eq $null -and $proof.policyClass -ceq 'Machine' -and $proof.nativeValidation -ceq 'NOT_RUN' -and
+        $proof.declaredPolicyStates.enabledValue.literalType -ceq 'ADMX_UNSIGNED_INT' -and
+        $proof.declaredPolicyStates.enabledValue.value -ceq '1' -and $proof.declaredPolicyStates.disabledValue.value -ceq '0') ('TYPED_ADMX_LITERAL_IS_NOT_NATIVE_REGISTRY_KIND_'+$row.propertyId)
+}
 foreach ($property in $definition.model.properties) {
     $row=@($review.propertyReviews | Where-Object {$_.propertyId -ceq $property.id})
     Check ($row.Count -eq 1 -and $row[0].nativeValidation -ceq 'NOT_RUN') ('REVIEW_ROW_'+$property.id)
