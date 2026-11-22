@@ -116,6 +116,8 @@ El manifiesto conserva `elevated: true`, sin credenciales ni datos del token.
 Al iniciar el menu se valida Windows 11 y se registra el equipo local en
 `device/inventory.json`: hostname, fabricante, modelo, CPU y RAM. Si una
 fuente falla, se conserva lo disponible y se muestra su advertencia.
+Una propiedad que falla al leerse se notifica como error de lectura; un `null`
+devuelto correctamente por la fuente se conserva como tal.
 El contexto del SO conserva tambien `displayVersion`, `ubr` e
 `installationType`, tanto en el inventario como en el `manifest.json` de
 cada captura. `ubr` es numerico; los datos opcionales ausentes quedan en
