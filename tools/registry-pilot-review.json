@@ -1,6 +1,6 @@
 {
   "kind": "WINSEC_REGISTRY_DOCUMENTARY_REVIEW_1",
-  "version": "3",
+  "version": "4",
   "definitionsSha256": "0bc38b0874022c2e0bdda4043d2aafc0432c4d2a2c23d22f24aea4385b8dd5a2",
   "sources": {
     "uac": {
@@ -145,6 +145,13 @@
     },
     "configuration.polOverviewFormat": {
       "url": "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/Policy/registry-policy-file-format",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21"
+    },
+    "documentary.win32Anonymous": {
+      "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-impersonateanonymoustoken",
+      "sha256": "0bdbbf44e0b61868b73b9b8e84b2aa504025cb590962d068b7d3a11c059fc985",
+      "bytes": 53413,
       "authority": "MICROSOFT_PRIMARY_SOURCE",
       "reviewedOn": "2026-11-21"
     }
@@ -1167,13 +1174,14 @@
     },
     {
       "propertyId": "windows.systemHardening.lsa.everyoneIncludesAnonymous",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED",
       "references": [
-        "documentary.workbook"
+        "documentary.workbook",
+        "documentary.win32Anonymous"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "EXPLICIT_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -1190,7 +1198,15 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "documentaryTypeProof": {
+        "path": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Lsa",
+        "nativeProperty": "EveryoneIncludesAnonymous",
+        "registryKind": "DWord",
+        "proofScope": "EXPLICIT_WIN32_TYPE_BINDING_NOT_VALUE_DOMAIN_OR_NATIVE_VALIDATION",
+        "sourceRef": "documentary.win32Anonymous",
+        "nativeValidation": "NOT_RUN"
+      }
     },
     {
       "propertyId": "windows.systemHardening.lsa.lmCompatibilityLevel",
@@ -1718,7 +1734,7 @@
   "nativeQueriesPerformed": false,
   "canonicalWriterEnabled": false,
   "updatedOn": "2026-11-21",
-  "priorReviewSha256": "88ad39ee56c6a2c3d7af81cd5b943535fcbbbcbe45f4d4148399273526eb0184",
+  "priorReviewSha256": "319e0eb4715b811db9dc1e72e329a384b0c49c12b465196c214ccf3e09f3673d",
   "documentaryConflicts": [
     {
       "nativeProperty": "ConsentPromptBehaviorUser",

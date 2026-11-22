@@ -33,7 +33,7 @@ $review=Get-Content -LiteralPath (Join-Path $root 'tools/registry-pilot-review.j
 Check ($review.definitionsSha256 -ceq $definition.sha256) 'REVIEW_BINDS_EXACT_UNMODIFIED_DEFINITIONS'
 Check ($review.propertyReviews.Count -eq 30 -and $review.providerProfile.installedProviderVerified -eq $false -and
     $review.providerProfile.windowsPowerShell51Verified -eq $false) 'DOCUMENTARY_REVIEW_NOT_NATIVE_VALIDATION'
-Check (@($review.propertyReviews | Where-Object {$null -ne $_.registryKind}).Count -eq 24) 'TWENTY_FOUR_DOCUMENTED_TYPES_ARE_NOT_NATIVE_MATURITY'
+Check (@($review.propertyReviews | Where-Object {$null -ne $_.registryKind}).Count -eq 25) 'TWENTY_FIVE_DOCUMENTED_TYPES_ARE_NOT_NATIVE_MATURITY'
 Check ($review.documentaryConfiguration.matchedProperties -eq 20 -and -not $review.documentaryConfiguration.policiesImported -and
     -not $review.documentaryConfiguration.configurationValuesExported) 'PUBLISHED_TYPES_DO_NOT_IMPORT_RULES_OR_ASSIGNMENTS'
 foreach ($property in $definition.model.properties) {

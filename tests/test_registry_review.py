@@ -35,7 +35,7 @@ class RegistryDocumentaryReviewTests(unittest.TestCase):
         rows = {row['propertyId']: row for row in self.review['propertyReviews']}
         self.assertIsNone(rows['windows.systemHardening.removableStorage.deny_All']['registryKind'])
         self.assertEqual(rows['windows.smartScreen.policy.enableSmartScreen']['registryKind'], 'DWord')
-        self.assertEqual(sum(row['registryKind'] is not None for row in rows.values()), 24)
+        self.assertEqual(sum(row['registryKind'] is not None for row in rows.values()), 25)
         self.assertFalse(self.review['nativeQueriesPerformed'])
         self.assertFalse(self.review['canonicalWriterEnabled'])
         self.assertFalse(self.review['activeContractsChanged'])
@@ -91,8 +91,12 @@ class RegistryDocumentaryReviewTests(unittest.TestCase):
         gaps = {row['propertyId'] for row in self.review['propertyReviews'] if row['registryKind'] is None}
         self.assertEqual(gaps, {
             'windows.systemHardening.lsa.runAsPPLBoot', 'windows.systemHardening.lsa.disableDomainCreds',
-            'windows.systemHardening.lsa.everyoneIncludesAnonymous', 'windows.systemHardening.removableStorage.deny_All',
+            'windows.systemHardening.removableStorage.deny_All',
             'windows.systemHardening.remoteAssistance.fAllowUnsolicited', 'windows.smartScreen.explorer.smartScreenEnabled'})
+        anonymous = next(row for row in self.review['propertyReviews'] if row['propertyId'] == 'windows.systemHardening.lsa.everyoneIncludesAnonymous')
+        self.assertEqual(anonymous['registryKind'], 'DWord')
+        self.assertIsNone(anonymous['registryValues'])
+        self.assertIn('NOT_VALUE_DOMAIN', anonymous['documentaryTypeProof']['proofScope'])
 
 
 if __name__ == '__main__':

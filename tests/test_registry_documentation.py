@@ -72,6 +72,30 @@ class RegistryDocumentExtractionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             DOCS.parse_local_account_type(html.replace('Registry value type', 'CSP Format'))
 
+    def test_inline_kind_requires_the_complete_bound_path(self):
+        html = '<main><p>Setting the HKEY_LOCAL_MACHINE\\Software\\Synthetic\\SyntheticValue registry value to DWORD=1.</p></main>'
+        proof = DOCS.parse_inline_registry_type(html, r'HKLM:\Software\Synthetic', 'SyntheticValue')
+        self.assertEqual(proof['registryKind'], 'DWord')
+        self.assertNotIn('value', proof)
+        for document in (html.replace('SyntheticValue', 'SyntheticValueSuffix'),
+                         html.replace('Software\\Synthetic', 'Software\\Other'),
+                         html.replace('DWORD=1', 'int=1'), html+html):
+            with self.subTest(document=document), self.assertRaises(ValueError):
+                DOCS.parse_inline_registry_type(document, r'HKLM:\Software\Synthetic', 'SyntheticValue')
+
+    def test_inline_declaration_cannot_be_inferred_from_unrelated_type_text(self):
+        html = '<main><p>HKEY_LOCAL_MACHINE\\Software\\Synthetic\\SyntheticValue</p><p>OtherValue registry value to DWORD=1.</p></main>'
+        with self.assertRaises(ValueError):
+            DOCS.parse_inline_registry_type(html, r'HKLM:\Software\Synthetic', 'SyntheticValue')
+        with self.assertRaises(ValueError):
+            DOCS.parse_inline_registry_type(html.replace('OtherValue ', ''), r'HKLM:\Software\Synthetic', 'SyntheticValue')
+        with self.assertRaises(ValueError):
+            DOCS.parse_inline_registry_type('<script>HKEY_LOCAL_MACHINE\\Software\\Synthetic\\SyntheticValue registry value to DWORD=1.</script>',
+                                            r'HKLM:\Software\Synthetic', 'SyntheticValue')
+        with self.assertRaises(ValueError):
+            DOCS.parse_inline_registry_type('<main><nav><p>HKEY_LOCAL_MACHINE\\Software\\Synthetic\\SyntheticValue registry value to DWORD=1.</p></nav></main>',
+                                            r'HKLM:\Software\Synthetic', 'SyntheticValue')
+
     def test_workbook_binding_does_not_imply_a_registry_type(self):
         result = DOCS.workbook_bindings(workbook(admin=[('Machine', r'HKLM\Software\Synthetic!SyntheticValue')]))
         self.assertEqual(result[0]['cell'], 'F2')

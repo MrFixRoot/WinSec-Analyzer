@@ -27,6 +27,7 @@ PROTOCOLS = {
 }
 MODERN_UAC = 'https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration'
 LOCAL_ACCOUNTS = 'https://learn.microsoft.com/en-us/windows/security/identity-protection/access-control/local-accounts'
+ANONYMOUS_API = 'https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-impersonateanonymoustoken'
 WORKBOOK = 'https://download.microsoft.com/download/f600ceeb-5021-4ded-bbbc-2efa6327fecc/Windows11-24H2-V2.xlsx'
 WORKBOOK_LANDING = 'https://www.microsoft.com/en-us/download/details.aspx?id=108294'
 NS = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
@@ -42,6 +43,8 @@ class Article(HTMLParser):
         self.skip = 0
         self.text = []
         self.tables = []
+        self.paragraphs = []
+        self.paragraph = None
         self.table = self.row = self.cell = None
         self.feed(html)
 
@@ -50,10 +53,14 @@ class Article(HTMLParser):
             self.active = True
         if not self.active:
             return
-        if tag in ('script', 'style'):
+        if tag in ('script', 'style', 'nav'):
             self.skip += 1
         if self.skip:
             return
+        if tag == 'p':
+            if self.paragraph is not None:
+                raise ValueError('Nested documentation paragraphs are not supported')
+            self.paragraph = []
         if tag == 'table':
             if self.table is not None:
                 raise ValueError('Nested documentation tables are not supported')
@@ -66,11 +73,14 @@ class Article(HTMLParser):
             self.handle_data('\n')
 
     def handle_endtag(self, tag):
-        if tag in ('script', 'style') and self.skip:
+        if tag in ('script', 'style', 'nav') and self.skip:
             self.skip -= 1
             return
         if not self.active or self.skip:
             return
+        if tag == 'p' and self.paragraph is not None:
+            self.paragraphs.append(''.join(self.paragraph))
+            self.paragraph = None
         if tag in ('td', 'th') and self.cell is not None:
             if self.row is not None:
                 self.row.append(''.join(self.cell).replace('\xa0', ' ').strip())
@@ -94,6 +104,8 @@ class Article(HTMLParser):
             self.text.append(value)
             if self.cell is not None:
                 self.cell.append(value)
+            if self.paragraph is not None:
+                self.paragraph.append(value)
 
 
 def registry_key(value):
@@ -163,6 +175,23 @@ def parse_local_account_type(html):
                 matches.append({'path': labels['registry subkey'], 'nativeProperty': labels['registry value name'], 'registryKind': kind})
     if len(matches) != 1:
         raise ValueError('Expected one complete local account registry table')
+    return matches[0]
+
+
+def parse_inline_registry_type(html, expected_key, expected_name):
+    """A type must bind to the complete value path in one explicit declaration."""
+    pattern = (r'\b(HKEY_LOCAL_MACHINE\\[A-Za-z0-9_ .\\-]+?)\s+registry value to\s+'
+               r'(DWORD|REG_DWORD)=[0-9]+\b')
+    matches = []
+    for paragraph in Article(html).paragraphs:
+        text = ' '.join(paragraph.split())
+        for match in re.finditer(pattern, text, re.ASCII):
+            key, separator, name = match[1].rpartition('\\')
+            if separator and registry_key(key) == registry_key(expected_key) and name.lower() == expected_name.lower():
+                matches.append({'path':key, 'nativeProperty':name, 'registryKind':KINDS[match[2]],
+                                'proofScope':'EXPLICIT_WIN32_TYPE_BINDING_NOT_VALUE_DOMAIN_OR_NATIVE_VALIDATION'})
+    if len(matches) != 1:
+        raise ValueError('Expected one exact inline registry type declaration')
     return matches[0]
 
 
@@ -267,7 +296,7 @@ def build_report(reviewed_on):
     model_bytes = (ROOT / 'tools/registry-pilot-definitions.json').read_bytes()
     model = json.loads(model_bytes)
     requests = {name: PROTOCOL_BASE + slug for name, slug in PROTOCOLS.items()}
-    requests.update(modernUac=MODERN_UAC, localAccounts=LOCAL_ACCOUNTS, workbook=WORKBOOK)
+    requests.update(modernUac=MODERN_UAC, localAccounts=LOCAL_ACCOUNTS, workbook=WORKBOOK, anonymousApi=ANONYMOUS_API)
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         documents = dict(zip(requests, pool.map(fetch, requests.values())))
     facts = {}
@@ -279,6 +308,8 @@ def build_report(reviewed_on):
     if registry_key(account['path']) != registry_key(source['path']) or account['nativeProperty'] != 'LocalAccountTokenFilterPolicy':
         raise ValueError('Local account binding differs from the catalog')
     bindings = workbook_bindings(documents['workbook'])
+    anonymous = parse_inline_registry_type(documents['anonymousApi'].decode('utf8'),
+        r'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa', 'EveryoneIncludesAnonymous')
     property_bindings = {}
     for source in model['sources']:
         for prop in (p for p in model['properties'] if p['sourceRef'] == source['id']):
@@ -287,6 +318,7 @@ def build_report(reviewed_on):
         'definitionsSha256': hashlib.sha256(model_bytes).hexdigest(),
         'sources': {name: {'url': url, 'sha256': hashlib.sha256(documents[name]).hexdigest(), 'bytes': len(documents[name])} for name, url in requests.items()},
         'protocolDeclarations': facts, 'modernUacDomains': modern, 'localAccountDeclaration': account,
+        'inlineTypeDeclarations': {'EveryoneIncludesAnonymous':anonymous},
         'domainDifferences': [{'nativeProperty': name, 'protocol': facts[name]['registryValues'], 'modernTable': modern[name], 'resolution': 'KEEP_VERSIONED_DOMAINS_NO_VALUE_REJECTION'}
                               for name in facts if name in modern and facts[name]['registryValues'] != modern[name]],
         'workbook': {'landing': WORKBOOK_LANDING, 'version': 'Windows11-24H2-V2', 'publishedOn': '2025-07-24',
