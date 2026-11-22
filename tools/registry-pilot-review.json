@@ -1,6 +1,6 @@
 {
   "kind": "WINSEC_REGISTRY_DOCUMENTARY_REVIEW_1",
-  "version": "2",
+  "version": "3",
   "definitionsSha256": "0bc38b0874022c2e0bdda4043d2aafc0432c4d2a2c23d22f24aea4385b8dd5a2",
   "sources": {
     "uac": {
@@ -124,6 +124,29 @@
       "reviewedOn": "2026-11-21",
       "sha256": "310167df9344ebb37c341072f85c0f8642f4238829b9a40d12bf7ce6283afa57",
       "bytes": 799945
+    },
+    "configuration.windows11v24h2": {
+      "url": "https://download.microsoft.com/download/8/5/c/85c25433-a1b0-4ffa-9429-7e023e7da8d8/Windows%2011%20v24H2%20Security%20Baseline.zip",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21",
+      "sha256": "b75439a231c64edaccaad16a16268d199f56ce78273104e117d893f82cf174a5",
+      "bytes": 1359988,
+      "scope": "PUBLIC_DOCUMENTARY_TYPES_ONLY_NO_IMPORTED_RULES"
+    },
+    "configuration.infFormat": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpsb/3a14ca47-a22f-43c5-b35e-6be791003ca7",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21"
+    },
+    "configuration.polFormat": {
+      "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-gpreg/5c092c22-bf6b-4e7f-b180-b20743d368f5",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21"
+    },
+    "configuration.polOverviewFormat": {
+      "url": "https://learn.microsoft.com/en-us/previous-versions/windows/desktop/Policy/registry-policy-file-format",
+      "authority": "MICROSOFT_PRIMARY_SOURCE",
+      "reviewedOn": "2026-11-21"
     }
   },
   "propertyReviews": [
@@ -133,7 +156,9 @@
       "references": [
         "uac",
         "documentary.EnableLUA",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
       "registryKind": "DWord",
       "registryValues": [
@@ -189,6 +214,21 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "EnableLUA",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 62,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
       ]
     },
     {
@@ -197,7 +237,9 @@
       "references": [
         "uac",
         "documentary.ConsentPromptBehaviorAdmin",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
       "registryKind": "DWord",
       "registryValues": [
@@ -269,6 +311,21 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "ConsentPromptBehaviorAdmin",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 60,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
       ]
     },
     {
@@ -277,7 +334,9 @@
       "references": [
         "uac",
         "documentary.ConsentPromptBehaviorUser",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
       "registryKind": "DWord",
       "registryValues": [
@@ -335,6 +394,21 @@
           "registryKind": null,
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
+        }
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "ConsentPromptBehaviorUser",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 63,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
         }
       ]
     },
@@ -408,7 +482,9 @@
       "references": [
         "uac",
         "documentary.FilterAdministratorToken",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
       "registryKind": "DWord",
       "registryValues": [
@@ -464,6 +540,21 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "FilterAdministratorToken",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 65,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
       ]
     },
     {
@@ -472,7 +563,9 @@
       "references": [
         "uac",
         "documentary.EnableInstallerDetection",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
       "registryKind": "DWord",
       "registryValues": [
@@ -528,21 +621,38 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "EnableInstallerDetection",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 64,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
       ]
     },
     {
       "propertyId": "windows.uac.policies.enableSecureUIAPaths",
-      "state": "REGISTRY_NAME_AND_DOMAIN_DOCUMENTED_KIND_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
         "uac",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": [
         "0",
         "1"
       ],
-      "valueDomainScope": "REGISTRY_TABLE_DOCUMENTATION_ONLY",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -560,7 +670,29 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "EnableSecureUIAPaths",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 61,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.uac.policies.enableVirtualization",
@@ -568,7 +700,9 @@
       "references": [
         "uac",
         "documentary.EnableVirtualization",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
       "registryKind": "DWord",
       "registryValues": [
@@ -623,6 +757,21 @@
           "registryKind": null,
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
+        }
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "EnableVirtualization",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 66,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
         }
       ]
     },
@@ -694,7 +843,9 @@
       "propertyId": "windows.uac.policies.localAccountTokenFilterPolicy",
       "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED",
       "references": [
-        "documentary.localAccounts"
+        "documentary.localAccounts",
+        "configuration.windows11v24h2",
+        "configuration.polFormat"
       ],
       "registryKind": "DWord",
       "registryValues": null,
@@ -710,13 +861,30 @@
         "registryKind": "DWord",
         "sourceRef": "documentary.localAccounts",
         "nativeValidation": "NOT_RUN"
-      }
+      },
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+          "nativeProperty": "LocalAccountTokenFilterPolicy",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "REGISTRY_POL_V1",
+          "recordOffset": 1788,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/registry.pol",
+          "memberSha256": "fe393f68aa413ea3e59ae400f48f7ec9dd057476894f71d88f7141171cc232a2",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ]
     },
     {
       "propertyId": "windows.systemHardening.lsa.runAsPPL",
       "state": "REGISTRY_PATH_NAME_KIND_AND_DOMAIN_DOCUMENTED",
       "references": [
-        "lsa"
+        "lsa",
+        "configuration.windows11v24h2",
+        "configuration.polFormat"
       ],
       "registryKind": "DWord",
       "registryValues": [
@@ -736,6 +904,21 @@
           "documentation": "Windows 11 22H2 or later",
           "nativeVerified": false
         }
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "RunAsPPL",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "REGISTRY_POL_V1",
+          "recordOffset": 22820,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/registry.pol",
+          "memberSha256": "fe393f68aa413ea3e59ae400f48f7ec9dd057476894f71d88f7141171cc232a2",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
       ]
     },
     {
@@ -753,13 +936,15 @@
     },
     {
       "propertyId": "windows.systemHardening.lsa.limitBlankPasswordUse",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -776,17 +961,41 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "LimitBlankPasswordUse",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 44,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.lsa.restrictAnonymous",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -803,17 +1012,41 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "RestrictAnonymous",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 46,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.lsa.restrictAnonymousSAM",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -830,17 +1063,41 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "RestrictAnonymousSAM",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 45,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.lsa.noLMHash",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -857,7 +1114,29 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "NoLMHash",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 42,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.lsa.disableDomainCreds",
@@ -915,13 +1194,15 @@
     },
     {
       "propertyId": "windows.systemHardening.lsa.lmCompatibilityLevel",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.infFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -938,31 +1219,80 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\System\\CurrentControlSet\\Control\\Lsa",
+          "nativeProperty": "LmCompatibilityLevel",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "SECURITY_TEMPLATE",
+          "line": 50,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/microsoft/windows nt/SecEdit/GptTmpl.inf",
+          "memberSha256": "2da1ec458c2daf9fcf9bd6a56c485a975261e7c04fd59f321000bcae532c75a1",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.wdigest.useLogonCredential",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
-      "references": [],
-      "registryKind": null,
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
+      "references": [
+        "configuration.windows11v24h2",
+        "configuration.polFormat"
+      ],
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
         "WINDOWS11_EDITION_BUILD_PROVIDER_MATRIX"
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest",
+          "nativeProperty": "UseLogonCredential",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "REGISTRY_POL_V1",
+          "recordOffset": 23094,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/registry.pol",
+          "memberSha256": "fe393f68aa413ea3e59ae400f48f7ec9dd057476894f71d88f7141171cc232a2",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.autorun.noDriveTypeAutoRun",
-      "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
         "autorun",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.polFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "ADMX_POLICY_NAME_AND_SYNCML_TYPE_ARE_NOT_NATIVE_VALUE_NAME_OR_KIND",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -979,18 +1309,42 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "nativeProperty": "NoDriveTypeAutoRun",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "REGISTRY_POL_V1",
+          "recordOffset": 368,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/registry.pol",
+          "memberSha256": "fe393f68aa413ea3e59ae400f48f7ec9dd057476894f71d88f7141171cc232a2",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.autorun.noAutorun",
-      "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
         "autorun",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.polFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "ADMX_POLICY_NAME_AND_SYNCML_TYPE_ARE_NOT_NATIVE_VALUE_NAME_OR_KIND",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -1007,7 +1361,29 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+          "nativeProperty": "NoAutorun",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "REGISTRY_POL_V1",
+          "recordOffset": 722,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/registry.pol",
+          "memberSha256": "fe393f68aa413ea3e59ae400f48f7ec9dd057476894f71d88f7141171cc232a2",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.removableStorage.deny_All",
@@ -1039,13 +1415,15 @@
     },
     {
       "propertyId": "windows.systemHardening.remoteAssistance.fAllowToGetHelp",
-      "state": "PRIMARY_BINDING_OR_TYPE_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.polFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "UNVERIFIED",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -1062,7 +1440,29 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+          "nativeProperty": "fAllowToGetHelp",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "REGISTRY_POL_V1",
+          "recordOffset": 16628,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/registry.pol",
+          "memberSha256": "fe393f68aa413ea3e59ae400f48f7ec9dd057476894f71d88f7141171cc232a2",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.systemHardening.remoteAssistance.fAllowUnsolicited",
@@ -1106,14 +1506,16 @@
     },
     {
       "propertyId": "windows.smartScreen.policy.enableSmartScreen",
-      "state": "REGISTRY_PATH_NAME_AND_POLICY_DOMAIN_KIND_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
         "shell",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.polFormat"
       ],
-      "registryKind": null,
+      "registryKind": "DWord",
       "registryValues": null,
-      "valueDomainScope": "CSP_INT_0_1_NOT_NATIVE_REGISTRY_KIND_PROOF",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -1140,18 +1542,42 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\System",
+          "nativeProperty": "EnableSmartScreen",
+          "registryTypeCode": 4,
+          "registryKind": "DWord",
+          "format": "REGISTRY_POL_V1",
+          "recordOffset": 11948,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/registry.pol",
+          "memberSha256": "fe393f68aa413ea3e59ae400f48f7ec9dd057476894f71d88f7141171cc232a2",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "DWord",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.smartScreen.policy.shellSmartScreenLevel",
-      "state": "RELATED_POLICY_ONLY_EXACT_VALUE_BINDING_GAP",
+      "state": "REGISTRY_PATH_NAME_AND_KIND_DOCUMENTED_IN_PUBLISHED_CONFIGURATION",
       "references": [
         "shell",
-        "documentary.workbook"
+        "documentary.workbook",
+        "configuration.windows11v24h2",
+        "configuration.polFormat"
       ],
-      "registryKind": null,
+      "registryKind": "String",
       "registryValues": null,
-      "valueDomainScope": "DO_NOT_MAP_CSP_OVERRIDE_INTEGER_TO_REGISTRY_STRING",
+      "valueDomainScope": "PUBLISHED_TYPE_ONLY_NOT_EXHAUSTIVE_NATIVE_VALUE_DOMAIN",
       "nativeValidation": "NOT_RUN",
       "requiredFollowup": [
         "NATIVE_KIND_CLR_AND_VALUE_VERIFICATION",
@@ -1178,7 +1604,29 @@
           "proofScope": "BINDING_ONLY_NO_REGISTRY_TYPE_IN_WORKBOOK",
           "sourceRef": "documentary.workbook"
         }
-      ]
+      ],
+      "configurationTypeProofs": [
+        {
+          "path": "HKLM\\Software\\Policies\\Microsoft\\Windows\\System",
+          "nativeProperty": "ShellSmartScreenLevel",
+          "registryTypeCode": 1,
+          "registryKind": "String",
+          "format": "REGISTRY_POL_V1",
+          "recordOffset": 12094,
+          "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+          "member": "Windows 11 v24H2 Security Baseline/GPOs/{DAD42DA1-8499-42FE-A1CD-9E39196D8B98}/DomainSysvol/GPO/Machine/registry.pol",
+          "memberSha256": "fe393f68aa413ea3e59ae400f48f7ec9dd057476894f71d88f7141171cc232a2",
+          "sourceRef": "configuration.windows11v24h2",
+          "nativeValidation": "NOT_RUN"
+        }
+      ],
+      "documentaryTypeProof": {
+        "sourceRef": "configuration.windows11v24h2",
+        "registryKind": "String",
+        "nativeValidation": "NOT_RUN",
+        "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN",
+        "evidenceRef": "configurationTypeProofs/0"
+      }
     },
     {
       "propertyId": "windows.smartScreen.edge.smartScreenEnabled",
@@ -1270,7 +1718,7 @@
   "nativeQueriesPerformed": false,
   "canonicalWriterEnabled": false,
   "updatedOn": "2026-11-21",
-  "priorReviewSha256": "1d065ffbae55c60ae33a5136345c07367e4ca153d9a6c1156065c23c8a8e1011",
+  "priorReviewSha256": "88ad39ee56c6a2c3d7af81cd5b943535fcbbbcbe45f4d4148399273526eb0184",
   "documentaryConflicts": [
     {
       "nativeProperty": "ConsentPromptBehaviorUser",
@@ -1291,5 +1739,15 @@
     "landing": "https://www.microsoft.com/en-us/download/details.aspx?id=108294",
     "bindingMatches": 24,
     "proofScope": "PUBLISHED_BINDINGS_ONLY_NOT_REGISTRY_KIND_OR_NATIVE_AVAILABILITY"
+  },
+  "documentaryConfiguration": {
+    "version": "Windows 11 v24H2",
+    "sourceRef": "configuration.windows11v24h2",
+    "sha256": "b75439a231c64edaccaad16a16268d199f56ce78273104e117d893f82cf174a5",
+    "matchedProperties": 20,
+    "newlyDocumentedKinds": 12,
+    "configurationValuesExported": false,
+    "policiesImported": false,
+    "proofScope": "PUBLISHED_CONFIGURATION_TYPE_AND_BINDING_ONLY_NOT_NATIVE_VALIDATION_OR_VALUE_DOMAIN"
   }
 }

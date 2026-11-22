@@ -34,8 +34,8 @@ class RegistryDocumentaryReviewTests(unittest.TestCase):
     def test_csp_payload_types_do_not_become_registry_kinds_or_native_proofs(self):
         rows = {row['propertyId']: row for row in self.review['propertyReviews']}
         self.assertIsNone(rows['windows.systemHardening.removableStorage.deny_All']['registryKind'])
-        self.assertIsNone(rows['windows.smartScreen.policy.enableSmartScreen']['registryKind'])
-        self.assertEqual(sum(row['registryKind'] is not None for row in rows.values()), 12)
+        self.assertEqual(rows['windows.smartScreen.policy.enableSmartScreen']['registryKind'], 'DWord')
+        self.assertEqual(sum(row['registryKind'] is not None for row in rows.values()), 24)
         self.assertFalse(self.review['nativeQueriesPerformed'])
         self.assertFalse(self.review['canonicalWriterEnabled'])
         self.assertFalse(self.review['activeContractsChanged'])
@@ -72,6 +72,27 @@ class RegistryDocumentaryReviewTests(unittest.TestCase):
         self.assertNotIn('workbookBindingProofs', rows['windows.systemHardening.lsa.runAsPPL'])
         self.assertNotIn('workbookBindingProofs', rows['windows.smartScreen.explorer.smartScreenEnabled'])
         self.assertNotIn('workbookBindingProofs', rows['windows.smartScreen.edge.smartScreenPuaEnabled'])
+
+    def test_published_configuration_types_do_not_import_values_or_compliance_rules(self):
+        source = self.review['documentaryConfiguration']
+        self.assertEqual(source['matchedProperties'], 20)
+        self.assertEqual(source['newlyDocumentedKinds'], 12)
+        self.assertFalse(source['configurationValuesExported'])
+        self.assertFalse(source['policiesImported'])
+        self.assertEqual(source['sha256'], 'b75439a231c64edaccaad16a16268d199f56ce78273104e117d893f82cf174a5')
+        for row in self.review['propertyReviews']:
+            for proof in row.get('configurationTypeProofs', []):
+                self.assertEqual(proof['registryKind'], row['registryKind'])
+                self.assertEqual(proof['nativeValidation'], 'NOT_RUN')
+                self.assertIn(proof['sourceRef'], row['references'])
+                self.assertRegex(proof['memberSha256'], '^[0-9a-f]{64}$')
+                self.assertNotIn('value', proof); self.assertNotIn('data', proof)
+                self.assertIn('/Machine/', proof['member'])
+        gaps = {row['propertyId'] for row in self.review['propertyReviews'] if row['registryKind'] is None}
+        self.assertEqual(gaps, {
+            'windows.systemHardening.lsa.runAsPPLBoot', 'windows.systemHardening.lsa.disableDomainCreds',
+            'windows.systemHardening.lsa.everyoneIncludesAnonymous', 'windows.systemHardening.removableStorage.deny_All',
+            'windows.systemHardening.remoteAssistance.fAllowUnsolicited', 'windows.smartScreen.explorer.smartScreenEnabled'})
 
 
 if __name__ == '__main__':
