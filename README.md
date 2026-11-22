@@ -126,6 +126,8 @@ El selector muestra la version junto a cada dispositivo, por ejemplo
 guardado; si tampoco existe alli, muestra `Windows 11 (version unavailable)`.
 No se guardan numeros de serie ni identificadores de CPU. El inventario tambien
 descubre equipos con capturas anteriores, sin crear un scan vacio.
+Si varias instancias actualizan el inventario, cada registro, cambio de nombre
+o eliminacion conserva las actualizaciones ya guardadas de los otros dispositivos.
 
 Usa las flechas para seleccionar un equipo y **Enter** para abrirlo.
 Tambien puedes escribir su numero y pulsar **Enter una sola vez** para abrirlo

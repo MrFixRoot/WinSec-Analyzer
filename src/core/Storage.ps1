@@ -34,10 +34,10 @@ function Get-WinSecJsonWriteMutexName {
     return ('Global\WinSecAnalyzerJson_'+([BitConverter]::ToString($digest).Replace('-','')))
 }
 
-function Save-WinSecJson {
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value)
-    # Same normalized path => one writer across PS5.1/7 processes and sessions.
-    # This guards one file write, not a read/modify/write snapshot transaction.
+function Invoke-WinSecJsonFileLock {
+    param([Parameter(Mandatory)][string]$Path,[Parameter(Mandatory)][scriptblock]$Action)
+    # Callers can hold the same reentrant lock across read/modify/write. This
+    # serializes participating operations; it does not provide crash rollback.
     $Path=Resolve-WinSecJsonFilePath $Path
     $mutex=New-Object Threading.Mutex($false,(Get-WinSecJsonWriteMutexName $Path))
     $owned=$false
@@ -47,9 +47,17 @@ function Save-WinSecJson {
             $owned=$true # WaitOne grants ownership when reporting abandonment.
         }
         if (-not $owned) {throw [IO.IOException]::new('Tiempo de espera agotado: otro proceso escribe este JSON.')}
-        return (Save-WinSecJsonUnderLock -Path $Path -Value $Value)
+        & $Action $Path
     } finally {
         try {if ($owned) {$mutex.ReleaseMutex()}} finally {$mutex.Dispose()}
+    }
+}
+
+function Save-WinSecJson {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value)
+    Invoke-WinSecJsonFileLock -Path $Path -Action {
+        param($lockedPath)
+        Save-WinSecJsonUnderLock -Path $lockedPath -Value $Value
     }
 }
 

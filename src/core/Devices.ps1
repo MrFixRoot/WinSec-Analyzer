@@ -68,6 +68,12 @@ function Get-WinSecDeviceDirectories {
 
 function Get-WinSecDeviceInventory {
     param([string]$OutputRoot)
+    $path=Join-Path (Get-WinSecOutputRoot $OutputRoot) 'inventory.json'
+    Invoke-WinSecJsonFileLock -Path $path -Action { Get-WinSecDeviceInventoryUnderLock -OutputRoot $OutputRoot }
+}
+
+function Get-WinSecDeviceInventoryUnderLock {
+    param([string]$OutputRoot)
     $root=Get-WinSecOutputRoot $OutputRoot
     $path=Join-Path $root 'inventory.json'
     [void](Assert-WinSecDevicePath $root $path)
@@ -131,6 +137,12 @@ function Open-WinSecDeviceHistory {
 
 function Register-WinSecDevice {
     param([string]$OutputRoot,$LocalDevice,$Session)
+    $path=Join-Path (Get-WinSecOutputRoot $OutputRoot) 'inventory.json'
+    Invoke-WinSecJsonFileLock -Path $path -Action { Register-WinSecDeviceUnderLock -OutputRoot $OutputRoot -LocalDevice $LocalDevice -Session $Session }
+}
+
+function Register-WinSecDeviceUnderLock {
+    param([string]$OutputRoot,$LocalDevice,$Session)
     $inventory=Get-WinSecDeviceInventory $OutputRoot
     $existing=@($inventory.devices | Where-Object {$_.id -eq $LocalDevice.id})
     $now=(Get-Date).ToUniversalTime().ToString('o')
@@ -156,6 +168,12 @@ function Register-WinSecDevice {
 }
 
 function Rename-WinSecDevice {
+    param([string]$OutputRoot,[string]$DeviceId,[string]$Name)
+    $path=Join-Path (Get-WinSecOutputRoot $OutputRoot) 'inventory.json'
+    Invoke-WinSecJsonFileLock -Path $path -Action { Rename-WinSecDeviceUnderLock -OutputRoot $OutputRoot -DeviceId $DeviceId -Name $Name }
+}
+
+function Rename-WinSecDeviceUnderLock {
     param([string]$OutputRoot,[string]$DeviceId,[string]$Name)
     $name=$Name.Trim()
     if ([string]::IsNullOrWhiteSpace($name) -or $name.Length -gt 80 -or $name -match '[\x00-\x1f\x7f]') { throw 'Usa un nombre de 1 a 80 caracteres, sin caracteres de control.' }
@@ -188,6 +206,12 @@ function Get-WinSecDeviceRemovalPlan {
 }
 
 function Remove-WinSecDeviceData {
+    param([string]$OutputRoot,[string]$DeviceId,[string]$Confirmation)
+    $path=Join-Path (Get-WinSecOutputRoot $OutputRoot) 'inventory.json'
+    Invoke-WinSecJsonFileLock -Path $path -Action { Remove-WinSecDeviceDataUnderLock -OutputRoot $OutputRoot -DeviceId $DeviceId -Confirmation $Confirmation }
+}
+
+function Remove-WinSecDeviceDataUnderLock {
     param([string]$OutputRoot,[string]$DeviceId,[string]$Confirmation)
     $inventory=Get-WinSecDeviceInventory $OutputRoot
     $entry=@($inventory.devices | Where-Object {$_.id -eq $DeviceId})
