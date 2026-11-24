@@ -11,6 +11,10 @@ POWERSHELL = shutil.which("powershell.exe") if os.name == "nt" else None
 
 class UiSessionTests(unittest.TestCase):
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_analysis_and_export_against_device_deletion(self):
+        self._check_powershell_script("DerivedActivity.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_session_close_against_device_deletion(self):
         self._check_powershell_script("SessionCloseConcurrency.Tests.ps1")
 

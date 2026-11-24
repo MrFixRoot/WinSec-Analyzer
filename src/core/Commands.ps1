@@ -1,6 +1,16 @@
 ﻿function Invoke-WinSecNamedAnalysis {
     param([ValidateSet('nist','winsec')][string]$Framework,[int]$Correlation,[string]$Snapshot,[string]$OutputRoot,[string]$CollectorFilter,[string]$DomainFilter,$Session)
     $context=Get-WinSecSnapshotManifest -Snapshot $Snapshot -OutputRoot $OutputRoot
+    Invoke-WinSecSnapshotActivity -Context $context -Action {
+        param($freshContext)
+        $analysisParameters=@{Context=$freshContext;Correlation=$Correlation;CollectorFilter=$CollectorFilter;DomainFilter=$DomainFilter;Session=$Session}
+        if ($Framework) {$analysisParameters.Framework=$Framework}
+        Invoke-WinSecNamedAnalysisUnderDeviceLock @analysisParameters
+    }
+}
+
+function Invoke-WinSecNamedAnalysisUnderDeviceLock {
+    param($Context,[ValidateSet('nist','winsec')][string]$Framework,[int]$Correlation,[string]$CollectorFilter,[string]$DomainFilter,$Session)
     if ($context.Manifest.os.family -ne 'Windows11' -or [int]$context.Manifest.os.build -lt 22000) {
         throw 'Solo se analizan snapshots de Windows 11.'
     }

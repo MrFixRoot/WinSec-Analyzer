@@ -176,6 +176,14 @@ function Get-WinSecResultName {
 
 function Save-WinSecAnalysis {
     param($Context,[ValidateSet('nist','winsec')][string]$Name,$Data,[string]$CollectorFilter,[string]$DomainFilter,$Session)
+    Invoke-WinSecSnapshotActivity -Context $Context -Action {
+        param($freshContext)
+        Save-WinSecAnalysisUnderDeviceLock -Context $freshContext -Name $Name -Data $Data -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter -Session $Session
+    }
+}
+
+function Save-WinSecAnalysisUnderDeviceLock {
+    param($Context,[ValidateSet('nist','winsec')][string]$Name,$Data,[string]$CollectorFilter,[string]$DomainFilter,$Session)
     if ($CollectorFilter) {
         $agents=@(Get-WinSecCatalog | Where-Object { $_.id -eq $CollectorFilter })
         if ($agents.Count -ne 1) { throw 'Control de exportacion no registrado.' }
@@ -201,6 +209,14 @@ function Save-WinSecAnalysis {
 
 function Save-WinSecCorrelations {
     param($Context,$Data,$Session)
+    Invoke-WinSecSnapshotActivity -Context $Context -Action {
+        param($freshContext)
+        Save-WinSecCorrelationsUnderDeviceLock -Context $freshContext -Data $Data -Session $Session
+    }
+}
+
+function Save-WinSecCorrelationsUnderDeviceLock {
+    param($Context,$Data,$Session)
     foreach ($item in $Data.correlations) {
         if (@($item.domains).Count -ne 2) { throw 'La correlacion debe identificar dos secciones.' }
         $domains=@(foreach ($domain in $item.domains) {
@@ -222,6 +238,19 @@ function Save-WinSecCorrelations {
 }
 
 function Invoke-WinSecReport {
+    param($Context,$Session,[ValidateSet('Json','Html','Csv','All')][string]$Format='Json')
+    # Reject unsupported cached contexts too; refresh under lock must not turn
+    # an invalid caller context into a silently accepted report request.
+    if ($Context.Manifest.os.family -ne 'Windows11' -or [int]$Context.Manifest.os.build -lt 22000) { throw 'Solo se reportan snapshots de Windows 11.' }
+    $productType=Get-WinSecOptionalField $Context.Manifest.os 'productType'
+    if ($null -ne $productType -and [int]$productType -ne 1) { throw 'El snapshot no corresponde a Windows 11 cliente.' }
+    Invoke-WinSecSnapshotActivity -Context $Context -Action {
+        param($freshContext)
+        Invoke-WinSecReportUnderDeviceLock -Context $freshContext -Session $Session -Format $Format
+    }
+}
+
+function Invoke-WinSecReportUnderDeviceLock {
     param($Context,$Session,[ValidateSet('Json','Html','Csv','All')][string]$Format='Json')
     if ($Context.Manifest.os.family -ne 'Windows11' -or [int]$Context.Manifest.os.build -lt 22000) { throw 'Solo se reportan snapshots de Windows 11.' }
     $productType=Get-WinSecOptionalField $Context.Manifest.os 'productType'

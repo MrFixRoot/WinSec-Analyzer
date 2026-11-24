@@ -35,6 +35,52 @@ function Invoke-WinSecDeviceActivity {
     }
 }
 
+function Get-WinSecSnapshotActivityInfo {
+    param($Context)
+    $base=Resolve-WinSecJsonFilePath ([string]$Context.Base)
+    $snapshot=Get-WinSecOptionalField $Context 'Path'
+    if (-not $snapshot) {$snapshot=Join-Path $base 'manifest.json'}
+    $snapshot=Resolve-WinSecJsonFilePath $snapshot
+    if ((Split-Path -Parent $snapshot).TrimEnd('\','/') -ine $base.TrimEnd('\','/')) {throw 'El manifest no pertenece al directorio de la captura.'}
+    $hostName=Get-WinSecOptionalField $Context.Manifest 'host'
+    $runId=Get-WinSecOptionalField $Context.Manifest 'runId'
+    if ($hostName -isnot [string] -or [string]::IsNullOrWhiteSpace($hostName) -or
+        $runId -isnot [string] -or [string]::IsNullOrWhiteSpace($runId)) {throw 'Identidad de captura no valida.'}
+    $id=Get-WinSecDeviceId $hostName
+    $roots=@();$directory=New-Object IO.DirectoryInfo($base)
+    while ($null -ne $directory.Parent) {
+        if ($directory.Parent.Name -match '^Windows11_[a-zA-Z0-9._-]+_[0-9]+$' -and $null -ne $directory.Parent.Parent) {
+            if ((Get-WinSecDeviceId $directory.Name) -cne $id) {throw 'El hostname del manifest no coincide con la ruta del dispositivo.'}
+            $roots+= $directory.Parent.Parent.FullName
+        }
+        $directory=$directory.Parent
+    }
+    if ($roots.Count -gt 1) {throw 'La captura tiene una ruta de dispositivos anidada o ambigua.'}
+    # Explicit historical snapshots can live outside the managed inventory tree.
+    $activityRoot=if ($roots.Count -eq 1) {$roots[0]} else {$base}
+    $activityRoot=Get-WinSecOutputRoot $activityRoot
+    [void](Assert-WinSecDevicePath $activityRoot $snapshot)
+    return [pscustomobject]@{Root=$activityRoot;DeviceId=$id;Path=$snapshot;Base=$base;HostName=$hostName;RunId=$runId}
+}
+
+function Invoke-WinSecSnapshotActivity {
+    param($Context,[Parameter(Mandatory)][scriptblock]$Action)
+    $identity=Get-WinSecSnapshotActivityInfo $Context
+    $snapshotAction=$Action
+    Invoke-WinSecDeviceActivity -OutputRoot $identity.Root -DeviceId $identity.DeviceId -Action {
+        if (-not (Test-Path -LiteralPath $identity.Path -PathType Leaf)) {
+            throw 'La captura guardada fue eliminada. No se escribieron resultados.'
+        }
+        $fresh=Get-WinSecSnapshotManifest -Snapshot $identity.Path
+        if ($fresh.Manifest.runId -cne $identity.RunId -or $fresh.Manifest.host -ine $identity.HostName) {
+            throw 'La identidad de la captura guardada ha cambiado. Vuelve a seleccionarla.'
+        }
+        $packageRoot=Get-WinSecOptionalField $Context 'TechnicalPackageRoot'
+        if ($packageRoot) {$fresh | Add-Member -NotePropertyName TechnicalPackageRoot -NotePropertyValue $packageRoot}
+        & $snapshotAction $fresh
+    }
+}
+
 function Get-WinSecLocalDevice {
     # The OS guard must precede every hardware query. No serials or UUIDs are saved.
     $os=Assert-WinSecWindows11
