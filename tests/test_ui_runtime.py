@@ -11,6 +11,10 @@ POWERSHELL = shutil.which("powershell.exe") if os.name == "nt" else None
 
 class UiSessionTests(unittest.TestCase):
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_firewall_adapter_full_reader_integration(self):
+        self._check_powershell_script("FirewallReaderIntegration.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_firewall_record_adapter_without_native_queries(self):
         self._check_powershell_script("FirewallRecordAdapter.Tests.ps1")
 
