@@ -1,6 +1,15 @@
 ﻿function Invoke-WinSecCollection {
     param([string]$Domain='all',[string]$Collector,[string]$OutputRoot,[switch]$Deep,$Session)
     Assert-WinSecAdministrator
+    $root=if ($null -ne $Session) {Get-WinSecOutputRoot $Session.OutputRoot} else {Get-WinSecOutputRoot $OutputRoot}
+    Invoke-WinSecDeviceActivity -OutputRoot $root -DeviceId (Get-WinSecDeviceId $env:COMPUTERNAME) -Action {
+        Invoke-WinSecCollectionUnderDeviceLock -Domain $Domain -Collector $Collector -OutputRoot $root -Deep:$Deep -Session $Session
+    }
+}
+
+function Invoke-WinSecCollectionUnderDeviceLock {
+    param([string]$Domain='all',[string]$Collector,[string]$OutputRoot,[switch]$Deep,$Session)
+    Assert-WinSecAdministrator
     $os=Assert-WinSecWindows11
     $newSnapshot=$false; $createdFiles=0
     $resolved=Resolve-WinSecDomain $Domain
@@ -10,6 +19,11 @@
     if ($null -ne $Session -and $null -ne $Session.Context -and $Session.RunId) {
         $context=Get-WinSecSnapshotManifest -Snapshot $Session.Snapshot
         $m=$context.Manifest
+        $hostRoot=Join-Path (Join-Path $OutputRoot ('Windows11_'+(ConvertTo-WinSecSafeName $os.Edition)+'_'+$os.Build)) (ConvertTo-WinSecSafeName $env:COMPUTERNAME)
+        if (-not $context.Path.StartsWith($hostRoot+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'La captura de la sesion esta fuera del dispositivo o OutputRoot protegido. Abre una nueva sesion.'
+        }
+        [void](Assert-WinSecDevicePath -Root $OutputRoot -Path $context.Path)
         if ((Get-WinSecOptionalField $m 'elevated') -ne $true) { throw 'La captura no acredita ejecucion administrativa. Abre una nueva sesion; no se modificara el historial.' }
         if ($m.runId -ne $Session.RunId -or $m.sessionState -ne 'OPEN' -or
             $m.host -ne $env:COMPUTERNAME -or $m.os.family -ne 'Windows11' -or

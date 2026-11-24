@@ -130,6 +130,9 @@ No se guardan numeros de serie ni identificadores de CPU. El inventario tambien
 descubre equipos con capturas anteriores, sin crear un scan vacio.
 Si varias instancias actualizan el inventario, cada registro, cambio de nombre
 o eliminacion conserva las actualizaciones ya guardadas de los otros dispositivos.
+Mientras una instancia escanea un dispositivo, otra no puede borrarlo ni iniciar
+otro escaneo de ese equipo en el mismo OutputRoot. Se muestra un aviso para
+reintentar al terminar; los otros dispositivos pueden seguir operando.
 
 Usa las flechas para seleccionar un equipo y **Enter** para abrirlo.
 Tambien puedes escribir su numero y pulsar **Enter una sola vez** para abrirlo

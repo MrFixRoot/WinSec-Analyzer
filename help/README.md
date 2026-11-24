@@ -10,6 +10,9 @@ Escanear todas las secciones:
 Escanear secciones individuales (elige una):
     winsec -s [system|network|identity|servicesHardening|login|patch]
 
+Si otra instancia esta escaneando el mismo equipo en el mismo OutputRoot,
+espera a que termine para escanearlo otra vez o eliminarlo con Supr.
+
 Analizar una seccion o un control:
     winsec -a [section|control] -n|w
     Elige un nombre y una opcion; no escribas los corchetes ni |.

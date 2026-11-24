@@ -5,6 +5,32 @@ function Get-WinSecDeviceId {
     return $name.ToUpperInvariant()
 }
 
+function Get-WinSecDeviceActivityMutexName {
+    param([string]$OutputRoot,[string]$DeviceId)
+    $root=Get-WinSecOutputRoot $OutputRoot
+    $id=Get-WinSecDeviceId $DeviceId
+    # Identity only: no lock file/directory is created or deleted with the device.
+    $identity=Join-Path $root ('.winsec-device-activity.'+$id)
+    [void](Assert-WinSecDevicePath $root $identity)
+    return (Get-WinSecJsonWriteMutexName $identity).Replace('WinSecAnalyzerJson_','WinSecAnalyzerDevice_')
+}
+
+function Invoke-WinSecDeviceActivity {
+    param([string]$OutputRoot,[string]$DeviceId,[Parameter(Mandatory)][scriptblock]$Action)
+    $mutex=New-Object Threading.Mutex($false,(Get-WinSecDeviceActivityMutexName $OutputRoot $DeviceId))
+    $owned=$false
+    try {
+        try {$owned=$mutex.WaitOne(0)} catch {
+            if ($_.Exception.GetBaseException() -isnot [Threading.AbandonedMutexException]) {throw}
+            $owned=$true
+        }
+        if (-not $owned) {throw [IO.IOException]::new('Dispositivo ocupado por otra instancia de WinSec. Espera a que termine su operacion y vuelve a intentarlo.')}
+        & $Action
+    } finally {
+        try {if ($owned) {$mutex.ReleaseMutex()}} finally {$mutex.Dispose()}
+    }
+}
+
 function Get-WinSecLocalDevice {
     # The OS guard must precede every hardware query. No serials or UUIDs are saved.
     $os=Assert-WinSecWindows11
@@ -207,8 +233,12 @@ function Get-WinSecDeviceRemovalPlan {
 
 function Remove-WinSecDeviceData {
     param([string]$OutputRoot,[string]$DeviceId,[string]$Confirmation)
-    $path=Join-Path (Get-WinSecOutputRoot $OutputRoot) 'inventory.json'
-    Invoke-WinSecJsonFileLock -Path $path -Action { Remove-WinSecDeviceDataUnderLock -OutputRoot $OutputRoot -DeviceId $DeviceId -Confirmation $Confirmation }
+    # Lock order: device activity -> inventory -> individual JSON. Do not wait
+    # for a device while holding the shared inventory lock.
+    Invoke-WinSecDeviceActivity -OutputRoot $OutputRoot -DeviceId $DeviceId -Action {
+        $path=Join-Path (Get-WinSecOutputRoot $OutputRoot) 'inventory.json'
+        Invoke-WinSecJsonFileLock -Path $path -Action { Remove-WinSecDeviceDataUnderLock -OutputRoot $OutputRoot -DeviceId $DeviceId -Confirmation $Confirmation }
+    }
 }
 
 function Remove-WinSecDeviceDataUnderLock {

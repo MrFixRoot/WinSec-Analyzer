@@ -140,12 +140,22 @@ function Get-WinSecAnalysisReadiness {
 function New-WinSecCollectionContext {
     param($OS,[string]$OutputRoot,[string]$Domain,[string]$Collector,[switch]$Deep,[switch]$Interactive)
     Assert-WinSecAdministrator
+    $root=Get-WinSecOutputRoot $OutputRoot
+    Invoke-WinSecDeviceActivity -OutputRoot $root -DeviceId (Get-WinSecDeviceId $env:COMPUTERNAME) -Action {
+        New-WinSecCollectionContextUnderDeviceLock -OS $OS -OutputRoot $root -Domain $Domain -Collector $Collector -Deep:$Deep -Interactive:$Interactive
+    }
+}
+
+function New-WinSecCollectionContextUnderDeviceLock {
+    param($OS,[string]$OutputRoot,[string]$Domain,[string]$Collector,[switch]$Deep,[switch]$Interactive)
+    Assert-WinSecAdministrator
     $root=Get-WinSecOutputRoot -OutputRoot $OutputRoot
     $osFolder='Windows11_'+(ConvertTo-WinSecSafeName $OS.Edition)+'_'+$OS.Build
     $hostFolder=ConvertTo-WinSecSafeName $env:COMPUTERNAME
     $stamp=(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
     $runId=[guid]::NewGuid().ToString('N')
     $base=Join-Path (Join-Path (Join-Path $root $osFolder) $hostFolder) ($stamp+'_'+$runId)
+    [void](Assert-WinSecDevicePath -Root $root -Path $base)
     [void](New-Item -ItemType Directory -Path $base -ErrorAction Stop)
     $osMetadata=ConvertTo-WinSecOSMetadata $OS
     $manifest=[ordered]@{
