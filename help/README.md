@@ -12,6 +12,7 @@ Escanear secciones individuales (elige una):
 
 Si otra instancia esta escaneando el mismo equipo en el mismo OutputRoot,
 espera a que termine para escanearlo otra vez o eliminarlo con Supr.
+El cierre no vuelve a crear capturas eliminadas.
 
 Analizar una seccion o un control:
     winsec -a [section|control] -n|w

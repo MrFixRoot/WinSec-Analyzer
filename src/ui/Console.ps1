@@ -387,7 +387,7 @@ function Invoke-WinSecMenu {
             if ($view -eq 'framework') { $view='control' }
         }
     } finally {
-        Close-WinSecSession $session
+        Close-WinSecSession $session -AllowBusyExit
     }
     Clear-Host
     Write-Host 'Exiting Winsec-Analyzer.'

@@ -24,7 +24,11 @@ function Invoke-WinSecDeviceActivity {
             if ($_.Exception.GetBaseException() -isnot [Threading.AbandonedMutexException]) {throw}
             $owned=$true
         }
-        if (-not $owned) {throw [IO.IOException]::new('Dispositivo ocupado por otra instancia de WinSec. Espera a que termine su operacion y vuelve a intentarlo.')}
+        if (-not $owned) {
+            $exception=[IO.IOException]::new('Dispositivo ocupado por otra instancia de WinSec. Espera a que termine su operacion y vuelve a intentarlo.')
+            $exception.Data['WinSecCode']='DEVICE_BUSY'
+            throw $exception
+        }
         & $Action
     } finally {
         try {if ($owned) {$mutex.ReleaseMutex()}} finally {$mutex.Dispose()}

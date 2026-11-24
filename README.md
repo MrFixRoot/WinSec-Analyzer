@@ -167,6 +167,8 @@ Pulsa **F1** para la ayuda del contexto. No hay opciones principales 7, 8, 9 ni 
 
 - **Q / q** cierra la sesion desde las vistas de navegacion, limpia la consola y muestra
   `Exiting Winsec-Analyzer.`, sin confirmacion.
+  Si otra instancia ocupa el dispositivo, sale de la interfaz sin modificar
+  la captura que esa instancia esta utilizando.
 - **Esc** cancela la entrada sin ejecutarla o vuelve al nivel anterior.
 - Los numeros de secciones/controles y sus atajos funcionan sin Enter; los
   comandos y numeros de dispositivos escritos usan Enter.
@@ -231,11 +233,13 @@ de un collector marcan su evidencia `PARTIAL`, conservando los estados
 de version, revision o tipo de instalacion, se requiere otra captura para
 evitar mezclar contextos de Windows distintos.
 
-Al cerrar el run se registra `sessionState=CLOSED` y `finishedAtUtc`.
+Al cerrar un run disponible se registra `sessionState=CLOSED` y `finishedAtUtc`.
+Si el equipo esta ocupado, Q cierra solo la interfaz local y el manifiesto
+conserva su ultimo estado guardado; no se marca como cerrado sin guardarlo.
 Una apertura nueva del menu, cambiar de dispositivo o confirmar un reescaneo
 permite crear otra captura. Nunca se agrega evidencia a una captura historica;
 `collectedAtUtc` distingue el momento de cada control. Si el manifest fue
-eliminado, cerrar la sesion conserva su eliminacion.
+eliminado, incluso durante el cierre, no se vuelve a crear ni se recrea su directorio.
 
 ### Comandos del prompt y del entrypoint
 

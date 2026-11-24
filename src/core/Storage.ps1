@@ -54,17 +54,23 @@ function Invoke-WinSecJsonFileLock {
 }
 
 function Save-WinSecJson {
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value,[switch]$ExistingOnly)
     Invoke-WinSecJsonFileLock -Path $Path -Action {
         param($lockedPath)
-        Save-WinSecJsonUnderLock -Path $lockedPath -Value $Value
+        Save-WinSecJsonUnderLock -Path $lockedPath -Value $Value -ExistingOnly:$ExistingOnly
     }
 }
 
 function Save-WinSecJsonUnderLock {
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Value,[switch]$ExistingOnly)
     $parent=Split-Path -Parent $Path
-    if (-not (Test-Path -LiteralPath $parent)) { [void](New-Item -ItemType Directory -Path $parent -Force) }
+    if ($ExistingOnly -and -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw [IO.FileNotFoundException]::new('El JSON fue eliminado; no se volvera a crear.', $Path)
+    }
+    if (-not (Test-Path -LiteralPath $parent)) {
+        if ($ExistingOnly) {throw [IO.DirectoryNotFoundException]::new('El directorio del JSON fue eliminado; no se volvera a crear.')}
+        [void](New-Item -ItemType Directory -Path $parent -Force)
+    }
     $json=ConvertTo-Json -InputObject $Value -Depth 40
     $temp=Join-Path $parent ('.'+[guid]::NewGuid().ToString('N')+'.tmp')
     $utf8=New-Object System.Text.UTF8Encoding($false)
@@ -73,7 +79,7 @@ function Save-WinSecJsonUnderLock {
         [void](Get-Content -LiteralPath $temp -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop)
         for ($attempt=0; ; $attempt++) {
             try {
-                if (Test-Path -LiteralPath $Path) {
+                if ($ExistingOnly -or (Test-Path -LiteralPath $Path)) {
                     [System.IO.File]::Replace($temp, $Path, [NullString]::Value)
                 } else {
                     [System.IO.File]::Move($temp, $Path)
