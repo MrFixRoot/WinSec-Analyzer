@@ -143,9 +143,18 @@ function Get-WinSecDeviceDirectories {
 }
 
 function Get-WinSecDeviceInventory {
-    param([string]$OutputRoot)
-    $path=Join-Path (Get-WinSecOutputRoot $OutputRoot) 'inventory.json'
-    Invoke-WinSecJsonFileLock -Path $path -Action { Get-WinSecDeviceInventoryUnderLock -OutputRoot $OutputRoot }
+    param([string]$OutputRoot,[switch]$IncludeScanSummary)
+    $root=Get-WinSecOutputRoot $OutputRoot
+    $path=Join-Path $root 'inventory.json'
+    $inventory=Invoke-WinSecJsonFileLock -Path $path -Action { Get-WinSecDeviceInventoryUnderLock -OutputRoot $OutputRoot }
+    if (-not $IncludeScanSummary) { return $inventory }
+
+    # Read manifests after the inventory lock has been released.
+    $summaries=@{}
+    foreach ($device in $inventory.devices) {
+        $summaries[$device.id]=Get-WinSecDeviceScanSummary -OutputRoot $root -DeviceId $device.id -HostName $device.host
+    }
+    return [pscustomobject]@{Inventory=$inventory;ScanSummaries=$summaries}
 }
 
 function Get-WinSecDeviceInventoryUnderLock {
@@ -189,8 +198,97 @@ function Get-WinSecDeviceSnapshots {
     return @($files | Sort-Object LastWriteTimeUtc -Descending)
 }
 
+function ConvertTo-WinSecInventoryUtc {
+    param($Value)
+    if ($Value -is [DateTimeOffset]) { return $Value.UtcDateTime }
+    if ($Value -is [DateTime] -and $Value.Kind -ne [DateTimeKind]::Unspecified) {
+        return $Value.ToUniversalTime()
+    }
+    if ($Value -is [string] -and
+        $Value -cmatch '\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,7})?(?:Z|[+-][0-9]{2}:[0-9]{2})\z') {
+        $parsed=[DateTimeOffset]::MinValue
+        if ([DateTimeOffset]::TryParse($Value,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$parsed)) {
+            return $parsed.UtcDateTime
+        }
+    }
+    return $null
+}
+
+function Get-WinSecDeviceScanSummary {
+    param([string]$OutputRoot,[string]$DeviceId,[string]$HostName)
+    $ErrorActionPreference='Stop'
+    $summary=[pscustomobject]@{
+        Status='UNKNOWN';SnapshotCount=$null;LastAttempt=$null;LastSuccessfulScan=$null;Warnings=@()
+    }
+    try {
+        # A stable filesystem order breaks ties between equal manifest times.
+        $files=@(Get-WinSecDeviceSnapshots -OutputRoot $OutputRoot -DeviceId $DeviceId | Sort-Object FullName)
+    } catch {
+        $summary.Warnings=@('SCAN_HISTORY_UNAVAILABLE')
+        return $summary
+    }
+    $summary.SnapshotCount=$files.Count
+    if ($files.Count -eq 0) {
+        $summary.Status='NEVER_SCANNED'
+        return $summary
+    }
+
+    $unreadable=$false; $invalidTime=$false; $unknownStatus=$false
+    foreach ($file in $files) {
+        try {
+            $manifest=(Get-WinSecSnapshotManifest -Snapshot $file.FullName).Manifest
+            $sourceHost=Get-WinSecOptionalField $manifest 'host'
+            if ($sourceHost -isnot [string] -or $sourceHost -ine $HostName) {
+                throw 'La captura no pertenece al dispositivo seleccionado.'
+            }
+        } catch {
+            $unreadable=$true
+            continue
+        }
+        $status=Get-WinSecOptionalField $manifest 'status'
+        if ($status -isnot [string] -or $status -cnotin @('RUNNING','COMPLETED','PARTIAL','ERROR','NOT_APPLICABLE')) {
+            $status='UNKNOWN'
+            $unknownStatus=$true
+        }
+        $atUtc=$null; $completedEvidence=$false
+        foreach ($entry in @(Get-WinSecOptionalField $manifest 'collectors')) {
+            $stamp=Get-WinSecOptionalField $entry 'collectedAtUtc'
+            $parsed=ConvertTo-WinSecInventoryUtc $stamp
+            if ($null -ne $parsed -and ($null -eq $atUtc -or $parsed -gt $atUtc)) { $atUtc=$parsed }
+            if ($null -eq $parsed -and $null -ne $stamp) { $invalidTime=$true }
+            $relative=Get-WinSecOptionalField $entry 'path'
+            if ((Get-WinSecOptionalField $entry 'status') -ceq 'COMPLETED' -and
+                $relative -is [string] -and -not [string]::IsNullOrWhiteSpace($relative)) { $completedEvidence=$true }
+        }
+        if ($null -eq $atUtc) {
+            $atUtc=ConvertTo-WinSecInventoryUtc (Get-WinSecOptionalField $manifest 'startedAtUtc')
+        }
+        if ($null -eq $atUtc) {
+            $invalidTime=$true
+            continue
+        }
+        $attempt=[pscustomobject]@{AtUtc=$atUtc;Status=$status}
+        if ($null -eq $summary.LastAttempt -or $atUtc -gt $summary.LastAttempt.AtUtc) {
+            $summary.LastAttempt=$attempt
+        }
+        # This uses the manifest's recorded outcome. Evidence is verified separately.
+        if ($status -ceq 'COMPLETED' -and $completedEvidence -and
+            ($null -eq $summary.LastSuccessfulScan -or $atUtc -gt $summary.LastSuccessfulScan.AtUtc)) {
+            $summary.LastSuccessfulScan=$attempt
+        }
+    }
+    if ($unreadable) { $summary.Warnings+= 'SCAN_MANIFEST_UNAVAILABLE' }
+    if ($invalidTime) { $summary.Warnings+= 'SCAN_TIMESTAMP_UNAVAILABLE' }
+    if ($unknownStatus) { $summary.Warnings+= 'SCAN_STATUS_UNKNOWN' }
+    if ($null -ne $summary.LastAttempt) {
+        $summary.Status=if ($summary.Warnings.Count -gt 0) {'PARTIAL'} else {'AVAILABLE'}
+    }
+    return $summary
+}
+
 function Save-WinSecDeviceInventory {
     param([string]$OutputRoot,$Inventory)
+    if ((Get-WinSecOptionalField $Inventory 'schemaVersion') -ne '1') { throw 'Esquema de inventario no compatible.' }
     $root=Get-WinSecOutputRoot $OutputRoot
     $path=Join-Path $root 'inventory.json'
     [void](Assert-WinSecDevicePath $root $path)

@@ -70,6 +70,89 @@ try {
         Assert-Throws {Get-WinSecOutputRoot $script:WinSecRoot} 'The repository root must not be accepted as an inventory output directory.'
         Assert-Throws {Assert-WinSecDevicePath -Root $root -Path (Join-Path $testRoot 'outside')} 'Device paths must remain below the configured output root.'
 
+        $historyRoot=Join-Path $testRoot 'scan-summary'
+        [void](Register-WinSecDevice -OutputRoot $historyRoot -LocalDevice $local)
+        $historyInventoryPath=Join-Path $historyRoot 'inventory.json'
+        $historyInventoryHash=Get-WinSecHash $historyInventoryPath
+        $queryCount=$script:queryOrder.Count
+        $emptyView=Get-WinSecDeviceInventory -OutputRoot $historyRoot -IncludeScanSummary
+        $empty=$emptyView.ScanSummaries[$local.id]
+        Assert-Test ($empty.Status -eq 'NEVER_SCANNED' -and $empty.SnapshotCount -eq 0 -and
+            $null -eq $empty.LastAttempt -and $null -eq $empty.LastSuccessfulScan) 'Registering a device must not count as a scan.'
+        Assert-Test ($null -eq (Get-WinSecDeviceInventory $historyRoot).PSObject.Properties['ScanSummaries']) 'The ordinary inventory must retain its v1 shape.'
+        Assert-Throws {Save-WinSecDeviceInventory -OutputRoot $historyRoot -Inventory $emptyView} 'The history view must not be written as inventory data.'
+
+        function Save-ScanHistoryFixture {
+            param([string]$BuildDirectory,[string]$DeviceHost,[string]$Run,[hashtable]$Manifest)
+            $path=Join-Path $historyRoot ($BuildDirectory+'/'+$DeviceHost+'/'+$Run+'/manifest.json')
+            $Manifest.schemaVersion='1'
+            $Manifest.runId=$Run
+            if (-not $Manifest.ContainsKey('host')) { $Manifest.host=$DeviceHost }
+            [void](Save-WinSecJson $path $Manifest)
+            return $path
+        }
+        $older=Save-ScanHistoryFixture 'Windows11_Pro_22000' $local.host 'OLDER_COMPLETE' @{
+            status='COMPLETED'; startedAtUtc='2026-11-01T07:00:00Z'; finishedAtUtc='2026-12-01T10:00:00Z'
+            collectors=@(@{status='COMPLETED';collectedAtUtc='2026-11-08T11:30:00+02:00';path='SystemSecurity/WindowsDefender.json'})
+        }
+        $partialRun=Save-ScanHistoryFixture 'Windows11_Home_22631' $local.host 'PARTIAL_RUN' @{
+            status='PARTIAL'; startedAtUtc='2026-11-02T07:00:00Z'
+            collectors=@(
+                @{status='ERROR';collectedAtUtc='2026-11-08T10:51:00Z';path=$null}
+                @{status='COMPLETED';collectedAtUtc='2026-11-08T10:48:00Z';path='SystemSecurity/WindowsDefender.json'}
+            )
+        }
+        [void](Save-ScanHistoryFixture 'Windows11_Pro_22000' $local.host 'NO_SAVED_EVIDENCE' @{
+            status='COMPLETED'; startedAtUtc='2026-11-08T10:50:00Z'; collectors=@(@{status='COMPLETED';path=$null})
+        })
+        [IO.File]::SetLastWriteTimeUtc($older,[DateTime]::UtcNow)
+        [IO.File]::SetLastWriteTimeUtc($partialRun,[DateTime]::UtcNow.AddDays(-1))
+        $partialHash=Get-WinSecHash $partialRun
+        [void](Save-ScanHistoryFixture 'Windows11_Pro_22000' $local.host 'FOREIGN_OWNER' @{
+            host='SYNTHETIC_FOREIGN_MANIFEST';status='COMPLETED';startedAtUtc='2026-12-07T00:00:00Z'
+        })
+        $broken=Save-ScanHistoryFixture 'Windows11_Pro_22000' $local.host 'INVALID_JSON' @{status='ERROR'}
+        [IO.File]::WriteAllText($broken,'{"private_fixture_marker":')
+        $unknownHost='SYNTHETIC_UNDATED'
+        [void](Save-ScanHistoryFixture 'Windows11_Pro_22000' $unknownHost 'UNDATED' @{
+            status='ERROR'; startedAtUtc='2026-12-07T10:00:00'
+        })
+        $view=Get-WinSecDeviceInventory -OutputRoot $historyRoot -IncludeScanSummary
+        $history=$view.ScanSummaries[$local.id]
+        Assert-Test ($history.Status -eq 'PARTIAL' -and $history.SnapshotCount -eq 5 -and
+            $history.Warnings -contains 'SCAN_MANIFEST_UNAVAILABLE') 'Unreadable or foreign manifests must degrade the history without discarding known attempts.'
+        Assert-Test ($history.LastAttempt.Status -eq 'PARTIAL' -and $history.LastAttempt.AtUtc.Kind -eq [DateTimeKind]::Utc -and
+            $history.LastAttempt.AtUtc.ToString('o') -ceq '2026-11-08T10:51:00.0000000Z') 'The latest recorded attempt must use the most recent collector UTC across builds.'
+        Assert-Test ($history.LastSuccessfulScan.Status -eq 'COMPLETED' -and
+            $history.LastSuccessfulScan.AtUtc.ToString('o') -ceq '2026-11-08T09:30:00.0000000Z') 'Success requires a completed run with an evidence reference and ignores file mtime and closure.'
+        $unknown=$view.ScanSummaries[$unknownHost]
+        Assert-Test ($unknown.Status -eq 'UNKNOWN' -and $unknown.SnapshotCount -eq 1 -and $null -eq $unknown.LastAttempt -and
+            $unknown.Warnings -contains 'SCAN_TIMESTAMP_UNAVAILABLE') 'An undated historical manifest must count as a capture without inventing UTC or mixing devices.'
+        Assert-Test (($history.Warnings -join ',') -notmatch 'private_fixture_marker|SYNTHETIC_FOREIGN_MANIFEST') 'Summary warnings must not contain original manifest data.'
+        $utc=[DateTime]::SpecifyKind([DateTime]::new(2026,11,8,9,30,0),[DateTimeKind]::Utc)
+        Assert-Test ((ConvertTo-WinSecInventoryUtc $utc) -eq $utc -and
+            $null -eq (ConvertTo-WinSecInventoryUtc ([DateTime]::SpecifyKind($utc,[DateTimeKind]::Unspecified)))) 'Deserialized timestamps must have a known zone.'
+        Assert-Test ((Get-WinSecHash $historyInventoryPath) -eq $historyInventoryHash -and
+            (Get-WinSecHash $partialRun) -eq $partialHash -and $script:queryOrder.Count -eq $queryCount) 'Reading scan summaries must preserve inventory, manifests and operating-system query counts.'
+
+        [void](Save-ScanHistoryFixture 'Windows11_Pro_22000' $local.host 'FAILED_ATTEMPT' @{
+            status='ERROR'; startedAtUtc='2026-11-08T11:00:00Z';collectors=@()
+        })
+        $failedView=Get-WinSecDeviceInventory -OutputRoot $historyRoot -IncludeScanSummary
+        Assert-Test ($failedView.ScanSummaries[$local.id].LastAttempt.Status -eq 'ERROR') 'A newer failed scan must count as an attempt.'
+        [void](Save-ScanHistoryFixture 'Windows11_Pro_22000' $local.host 'RUNNING_ATTEMPT' @{
+            status='RUNNING'; startedAtUtc='2026-11-08T11:10:00Z';collectors=@()
+        })
+        [void](Rename-WinSecDevice -OutputRoot $historyRoot -DeviceId $local.id -Name 'Renamed history device')
+        $reloaded=Get-WinSecDeviceInventory -OutputRoot $historyRoot -IncludeScanSummary
+        $reloadedHistory=$reloaded.ScanSummaries[$local.id]
+        $stored=Get-Content -LiteralPath $historyInventoryPath -Raw | ConvertFrom-Json
+        Assert-Test ($reloadedHistory.LastAttempt.Status -eq 'RUNNING' -and
+            $reloadedHistory.LastAttempt.AtUtc.ToString('o') -ceq '2026-11-08T11:10:00.0000000Z' -and
+            $reloadedHistory.LastSuccessfulScan.AtUtc -eq $history.LastSuccessfulScan.AtUtc) 'Reloading must recover a running attempt from its start and the same last success.'
+        Assert-Test ($stored.devices[0].name -eq 'Renamed history device' -and $stored.devices[0].id -eq $local.id -and
+            (ConvertTo-Json $stored -Depth 20) -notmatch 'ScanSummary|LastAttempt|LastSuccessfulScan') 'Renaming must keep identity and persist only inventory data.'
+
         $snapshotPaths=@()
         foreach ($edition in @('Windows11_Pro_22000','Windows11_Home_22631')) {
             $run=Join-Path (Join-Path (Join-Path $root $edition) $local.host) '20261107T000000Z_SYNTHETIC'
