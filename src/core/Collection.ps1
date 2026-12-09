@@ -70,7 +70,8 @@ function Invoke-WinSecCollectionUnderDeviceLock {
             $manifest.finishedAtUtc=$null
             if ($Deep -and $manifest.mode -eq 'STANDARD') { $manifest.mode='MIXED' }
             if (-not $Deep -and $manifest.mode -eq 'DEEP') { $manifest.mode='MIXED' }
-            [void](Save-WinSecJson -Path $context.Path -Value $manifest)
+            # Session creation already saved this manifest. An update cannot recreate it.
+            [void](Save-WinSecJson -Path $context.Path -Value $manifest -ExistingOnly)
             Write-WinSecCollectionState -Text ('  [{0}/{1}] Scanning {2}...' -f $index,$entries.Count,(ConvertTo-WinSecControlName $agent.id)) -Session $Session
             $collectorWarnings=@()
             try {
@@ -101,14 +102,20 @@ function Invoke-WinSecCollectionUnderDeviceLock {
                 $status='ERROR'; $relative=$null
                 Write-Warning ('No se pudo guardar '+$agent.id+': '+$_.Exception.Message)
             }
-            $manifest.collectors=@($manifest.collectors | Where-Object { $_.id -ne $agent.id })+
+            $priorRecords=$manifest.collectors
+            $manifest.collectors=@($priorRecords | Where-Object { $_.id -ne $agent.id })+
                 @([ordered]@{ id=$agent.id; domain=$agent.domain; status=$status; path=$relative; sha256=$sha; collectedAtUtc=$evidence.collectedAtUtc })
-            [void](Save-WinSecJson -Path $context.Path -Value $manifest)
+            try { [void](Save-WinSecJson -Path $context.Path -Value $manifest -ExistingOnly) }
+            catch {
+                # The evidence file may already exist, but the session must not claim it was indexed.
+                $manifest.collectors=$priorRecords
+                throw
+            }
         }
         $failures=@($manifest.collectors | Where-Object { $_.status -ne 'COMPLETED' })
         $manifest.status=if ($failures.Count -eq 0 -and $contextWarnings.Count -eq 0) { 'COMPLETED' } else { 'PARTIAL' }
         if ($null -eq $Session) { $manifest.finishedAtUtc=(Get-Date).ToUniversalTime().ToString('o') }
-        [void](Save-WinSecJson -Path $context.Path -Value $manifest)
+        [void](Save-WinSecJson -Path $context.Path -Value $manifest -ExistingOnly)
         if ($null -ne $Session) { Write-Host '' }
         Write-Host ('Finalizado: '+$manifest.status+' | '+@($manifest.collectors).Count+' collectors guardados') -ForegroundColor Cyan
         if ($null -eq $Session) { Write-Host ('Snapshot saved: '+(Format-WinSecSnapshotPath $context.Path)) -ForegroundColor DarkGray }

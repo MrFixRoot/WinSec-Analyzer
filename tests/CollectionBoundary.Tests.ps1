@@ -73,6 +73,74 @@ try {
                 [void]$rows.Add(@{collector=$entry.id;case=$case;expectedStatus=$expected;passed=$true})
             }
         }
+        # Interleave benign failures with all three updates of an existing manifest.
+        $script:boundaryCase='complete'
+        $script:boundaryInterruptedSave=$null
+        $script:boundaryOriginalSave=(Get-Command Save-WinSecJson -CommandType Function).ScriptBlock
+        function Save-WinSecJson {
+            param($Path,$Value,[switch]$ExistingOnly)
+            $test=$script:boundaryInterruptedSave
+            if ($null -ne $test -and $Path -ceq $test.Path) {
+                $test.Writes++
+                if ($test.Writes -eq $test.InterruptWrite) {
+                    $test.ManifestHash=Get-WinSecHash $Path
+                    if ($test.IoFailure) { throw [IO.IOException]::new('SYNTHETIC_MANIFEST_WRITE_FAILED') }
+                    [IO.File]::Move($Path,$test.DisplacedPath)
+                }
+            }
+            & $script:boundaryOriginalSave @PSBoundParameters
+        }
+        foreach ($scenario in @(
+            @{Name='START';Write=1;IoFailure=$false}
+            @{Name='PUBLISH';Write=2;IoFailure=$false}
+            @{Name='FINALIZE';Write=3;IoFailure=$false}
+            @{Name='IO_FAILURE';Write=2;IoFailure=$true}
+        )) {
+            $session=New-WinSecSession -OutputRoot $temporary
+            $path=Invoke-WinSecCollection -Collector WindowsDefender -Session $session 6>$null
+            $context=Get-WinSecSnapshotManifest $path
+            $prior=Join-Path $context.Base 'SystemSecurity/WindowsDefender.json'
+            $priorHash=Get-WinSecHash $prior
+            $newFile=Join-Path $context.Base 'SystemSecurity/WindowsFirewall.json'
+            $test=[pscustomobject]@{
+                Path=$path;DisplacedPath=(Join-Path $context.Base 'manifest.displaced')
+                Writes=0;InterruptWrite=$scenario.Write;IoFailure=$scenario.IoFailure;ManifestHash=$null
+            }
+            $failure=$null
+            $script:boundaryCalls=0
+            $script:boundaryInterruptedSave=$test
+            try { $null=Invoke-WinSecCollection -Collector WindowsFirewall -Session $session 6>$null }
+            catch { $failure=$_.Exception.GetBaseException() }
+            finally { $script:boundaryInterruptedSave=$null }
+            if ($scenario.IoFailure) {
+                Check ($null -ne $failure -and $failure.Message -ceq 'SYNTHETIC_MANIFEST_WRITE_FAILED') 'MANIFEST_IO_ERROR_REACHES_CALLER'
+                $savedManifestPath=$path
+            } else {
+                Check ($failure -is [IO.FileNotFoundException] -and -not (Test-Path -LiteralPath $path)) ('MANIFEST_NOT_RECREATED_'+$scenario.Name)
+                $savedManifestPath=$test.DisplacedPath
+            }
+            Check ((Get-WinSecHash $savedManifestPath) -ceq $test.ManifestHash) ('LAST_COMMITTED_MANIFEST_PRESERVED_'+$scenario.Name)
+            Check ((Get-WinSecHash $prior) -ceq $priorHash) ('PRIOR_EVIDENCE_PRESERVED_'+$scenario.Name)
+            $savedContext=Get-WinSecSnapshotManifest $savedManifestPath
+            $record=@($savedContext.Manifest.collectors | Where-Object {$_.id -ceq 'WindowsFirewall'})
+            if ($scenario.Write -eq 1) {
+                Check ($script:boundaryCalls -eq 0 -and -not (Test-Path -LiteralPath $newFile) -and $record.Count -eq 0) 'START_FAILURE_PRECEDES_COLLECTOR_AND_EVIDENCE_WRITES'
+            } else {
+                $newHash=Get-WinSecHash $newFile
+                Check ($script:boundaryCalls -eq 1 -and (Test-Path -LiteralPath $newFile)) ('NEW_EVIDENCE_PRESERVED_'+$scenario.Name)
+                if ($scenario.Write -eq 2) {
+                    $cachedRecord=@($session.Context.Manifest.collectors | Where-Object {$_.id -ceq 'WindowsFirewall'})
+                    Check ($record.Count -eq 0 -and $cachedRecord.Count -eq 0) ('FAILED_PUBLICATION_DOES_NOT_ATTRIBUTE_EVIDENCE_'+$scenario.Name)
+                } else {
+                    Check ($record.Count -eq 1 -and $record[0].sha256 -ceq $newHash) 'FINALIZE_FAILURE_PRESERVES_PUBLISHED_REFERENCE'
+                }
+                $retryFailure=$null
+                try { $null=Invoke-WinSecCollection -Collector WindowsFirewall -Session $session 6>$null }
+                catch { $retryFailure=$_.Exception.Message }
+                $expectedFailure=if ($scenario.IoFailure) {'Ya existe evidencia*'} else {'Snapshot no encontrado*'}
+                Check ($retryFailure -like $expectedFailure -and (Get-WinSecHash $newFile) -ceq $newHash) ('RETRY_REFUSES_TO_OVERWRITE_EVIDENCE_'+$scenario.Name)
+            }
+        }
         $script:boundaryElevated=$false;$script:boundaryCalls=0
         $before=@(Get-ChildItem $temporary -Filter '*.json' -File -Recurse).Count
         $failure=$null;try {$null=Invoke-WinSecCollection -OutputRoot $temporary 6>$null} catch {$failure=$_}
