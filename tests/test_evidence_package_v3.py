@@ -55,6 +55,12 @@ class V3PackageTests(unittest.TestCase):
             V3.build(self.base, self.output)
         self.assertEqual(before, V2.sha(self.output / 'release.json'))
 
+    def test_parent_segments_cannot_place_output_inside_base(self):
+        output = self.base / '..' / self.base.name / 'child'
+        with self.assertRaisesRegex(ValueError, 'new package directory'):
+            V3.build(self.base, output)
+        self.assertFalse((self.base / 'child').exists())
+
     def test_hash_mismatch_rejected(self):
         V3.build(self.base, self.output)
         V2.write(self.output / 'metadata.json', {})

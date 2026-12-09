@@ -83,11 +83,13 @@ def schemas(base, catalog, refs):
 def build(base, output):
     base, output = base.resolve(), output.absolute()
     V2.check(base)
-    if output.exists() or output == base or base in output.parents:
-        raise ValueError('Use a new package directory outside the immutable base package')
     for path in [output, *output.parents]:
         if path.is_symlink() or (hasattr(os.path, 'isjunction') and os.path.isjunction(path)):
             raise ValueError('Reparse paths are forbidden')
+    # Resolve both paths so Windows short names and parent segments compare consistently.
+    output = output.resolve()
+    if output.exists() or output.is_relative_to(base):
+        raise ValueError('Use a new package directory outside the immutable base package')
     catalog, layout, refs = definitions(base)
     common, schema, meta = schemas(base, catalog, refs)
     source_ids = {g['sourceId'] for g in layout['groups']}
