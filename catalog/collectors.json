@@ -183,7 +183,8 @@
       "description": "Servicio y listeners locales de WinRM",
       "sources": [
         "Get-Service",
-        "WSMan:"
+        "WSMan:",
+        "Registry:WinRM Service"
       ],
       "coverage": [
         "WinRM service",

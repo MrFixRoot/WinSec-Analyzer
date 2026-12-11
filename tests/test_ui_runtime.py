@@ -35,6 +35,10 @@ class UiSessionTests(unittest.TestCase):
         self._check_powershell_script("PropertyReads.Tests.ps1")
 
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_network_security_collectors_with_synthetic_sources(self):
+        self._check_powershell_script("NetworkSecurity.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_concurrent_synthetic_device_inventory(self):
         self._check_powershell_script("DeviceConcurrency.Tests.ps1")
 
