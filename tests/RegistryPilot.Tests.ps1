@@ -112,17 +112,13 @@ foreach ($collector in @('UAC','SystemHardening','SmartScreen')) {
     for ($i=0;$i -lt $sources.Count;$i++) {
         $script:Scenario='SUCCESS';$script:FailurePath=$sources[$i].path;$script:Calls.Clear()
         $payload=& $fn
-        if ($collector -eq 'SmartScreen') {
-            Check ($payload.status -ceq 'PARTIAL' -and $script:Calls.Count -eq $sources.Count -and
-                $payload.data.Count -eq ($sources.Count-1) -and -not $payload.data.Contains($sources[$i].dataProperty)) ('LEGACY_INDEPENDENT_SOURCE_FAILURE_'+$collector+'_'+$i)
-        } else {
-            $expected=if ($i -eq 0) { 'ERROR' } else { 'PARTIAL' }
-            Check ($payload.status -ceq $expected -and $script:Calls.Count -eq ($i+1)) ('LEGACY_SINGLE_TRY_SKIPS_FOLLOWING_SOURCES_'+$collector+'_'+$i)
-        }
+        $expected=if ($sources.Count -eq 1) { 'ERROR' } else { 'PARTIAL' }
+        Check ($payload.status -ceq $expected -and $script:Calls.Count -eq $sources.Count -and
+            $payload.data.Count -eq ($sources.Count-1) -and -not $payload.data.Contains($sources[$i].dataProperty) -and
+            ($payload.warnings -join ' ') -notmatch 'SYNTHETIC_QUERY_ERROR') ('LEGACY_INDEPENDENT_SOURCE_FAILURE_'+$collector+'_'+$i)
         $results=New-Results $collector
         $results[$sources[$i].id]=@{queryState='ERROR';keyPresence='UNKNOWN';values=@{}}
         $doc=Document $collector $results
-        $expected=if ($sources.Count -eq 1) { 'ERROR' } else { 'PARTIAL' }
         Check ($doc.status -ceq $expected -and $doc.sourceRuns.Count -eq $sources.Count) ('SIMULATOR_INDEPENDENT_SOURCE_FAILURE_'+$collector+'_'+$i)
     }
     $script:FailurePath=$null

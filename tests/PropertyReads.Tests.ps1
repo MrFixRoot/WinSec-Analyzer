@@ -83,15 +83,11 @@ try {
             foreach ($source in $sources) {
                 $script:propertyReadMode='collector';$script:failurePath=$source.path;$script:propertyReads=0
                 $payload=& ('Get-WinSec'+$collector+'Evidence')
-                $expected=if ($collector -eq 'SmartScreen' -or $sources[0].id -cne $source.id) {'PARTIAL'} else {'ERROR'}
+                $expected=if ($sources.Count -gt 1) {'PARTIAL'} else {'ERROR'}
                 Check ($payload.status -ceq $expected -and $payload.warnings.Count -gt 0) ('GETTER_FAILURE_STATUS_'+$source.id)
                 Check (-not ($payload.warnings -join ' ').Contains('SYNTHETIC_PRIVATE_GETTER_ERROR')) ('SAFE_DIAGNOSTIC_'+$source.id)
                 Check (-not $payload.data.Contains($source.dataProperty)) ('FAILED_GETTER_IS_NOT_REPORTED_AS_NULL_'+$source.id)
-                if ($collector -eq 'SmartScreen') {
-                    Check ($payload.data.Count -eq 2 -and $script:propertyReads -eq 3) ('SMARTSCREEN_INDEPENDENT_SOURCES_'+$source.id)
-                } elseif ($collector -eq 'SystemHardening') {
-                    Check (($payload.warnings -join ' ').Contains('REGISTRY_PROPERTY_READ_FAILED')) ('LEGACY_GETTER_ERROR_CODE_'+$source.id)
-                }
+                Check ($payload.data.Count -eq ($sources.Count-1) -and $script:propertyReads -eq $sources.Count) ('INDEPENDENT_SOURCES_'+$source.id)
             }
         }
         $script:propertyReadMode='missing'
