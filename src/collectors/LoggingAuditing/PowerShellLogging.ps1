@@ -8,7 +8,7 @@
             try {
                 $path=$hive+'\SOFTWARE\Policies\Microsoft\Windows\PowerShell\'+$policy
                 $data[$hive+'_'+$policy]=Get-WinSecRegistryValues $path @('EnableScriptBlockLogging','EnableScriptBlockInvocationLogging','EnableModuleLogging','EnableTranscripting','EnableInvocationHeader')
-            } catch { $warnings.Add($hive+' '+$policy+': '+$_.Exception.Message) }
+            } catch { $warnings.Add($hive+' '+$policy+': '+$_.CategoryInfo.Category) }
         }
     }
     $state=if ($data.Count -eq 0) { 'ERROR' } else { 'COMPLETED' }
