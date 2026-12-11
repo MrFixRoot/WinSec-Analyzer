@@ -43,6 +43,8 @@ Check (-not $standard.data.rules[0].Contains('bindings')) 'LEGACY_DOES_NOT_INVEN
 $script:Scenario='PARTIAL';$partial=Get-WinSecWindowsFirewallEvidence
 Check ($partial.status -eq 'PARTIAL') 'FAILED_SUBSOURCE_PRODUCES_PARTIAL'
 Check ($partial.warnings.Count -eq 1) 'FAILED_SUBSOURCE_WARNING_RETAINED'
+Check ($partial.warnings[0] -like 'Get-NetFirewallPortFilter: *' -and
+    $partial.warnings[0] -notmatch 'SYNTHETIC_QUERY_FAILURE') 'FAILED_SUBSOURCE_REPORTS_ORIGIN_WITHOUT_RAW_DETAIL'
 Check ($partial.data.rules.Count -eq 1 -and -not $partial.data.Contains('portFilters')) 'SUCCESSFUL_SOURCES_SURVIVE_PARTIAL_FAILURE'
 $script:Scenario='ALL_FAILED';$failed=Get-WinSecWindowsFirewallEvidence
 Check ($failed.status -eq 'ERROR' -and $failed.warnings.Count -eq 6) 'ALL_FAILED_IS_ERROR'

@@ -1,4 +1,4 @@
-# Exercise actual shared helpers and three collector bodies using synthetic provider doubles.
+# Exercise shared helpers and collector bodies using synthetic provider doubles.
 [CmdletBinding()]
 param([string]$Report)
 $ErrorActionPreference='Stop'
@@ -12,7 +12,6 @@ try {
             $message=$null;try {$null=& $Action} catch {$message=$_.Exception.Message}
             Check ($message -ceq $Expected) ('EXPLICIT_FAILURE_'+$Expected+' actual='+$message)
         }
-        function Get-CimInstance {throw 'Native CIM forbidden'}
         $script:propertyReadMode='success';$script:propertyReads=0;$script:failurePath=$null
         $script:propertySources=(Get-Content -LiteralPath (Join-Path $script:WinSecRoot 'tools/registry-pilot-definitions.json') -Raw | ConvertFrom-Json).sources
         $script:propertyRecord=[pscustomobject][ordered]@{falseValue=$false;zero=[int]0;nullValue=$null;empty=@();single=@('ONE');multiple=@('A','B');future='SYNTHETIC_FUTURE'}
@@ -29,6 +28,14 @@ try {
             [CmdletBinding()]param([string]$LiteralPath)
             $script:propertyReads++
             if ($script:propertyReadMode -eq 'query-denied') {throw 'SYNTHETIC_QUERY_DENIED'}
+            if ($script:propertyReadMode -eq 'credential-guard') {
+                if ($LiteralPath -eq $script:failurePath) {throw 'SYNTHETIC_PRIVATE_PROVIDER_DETAIL'}
+                switch ($LiteralPath) {
+                    'HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard' {return [pscustomobject]@{EnableVirtualizationBasedSecurity=1;Locked=0}}
+                    'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' {return [pscustomobject]@{LsaCfgFlags=2;RunAsPPL=1}}
+                    default {throw 'Unexpected Credential Guard registry source'}
+                }
+            }
             if ($script:propertyReadMode -eq 'collector') {
                 $source=@($script:propertySources | Where-Object {$_.path -ceq $LiteralPath})[0]
                 $values=[ordered]@{};foreach ($name in $source.valueNames) {$values[$name]=[int]1}
@@ -76,16 +83,124 @@ try {
             foreach ($source in $sources) {
                 $script:propertyReadMode='collector';$script:failurePath=$source.path;$script:propertyReads=0
                 $payload=& ('Get-WinSec'+$collector+'Evidence')
-                $expected=if ($sources[0].id -ceq $source.id) {'ERROR'} else {'PARTIAL'}
+                $expected=if ($collector -eq 'SmartScreen' -or $sources[0].id -cne $source.id) {'PARTIAL'} else {'ERROR'}
                 Check ($payload.status -ceq $expected -and $payload.warnings.Count -gt 0) ('GETTER_FAILURE_STATUS_'+$source.id)
-                Check (($payload.warnings -join ' ').Contains('REGISTRY_PROPERTY_READ_FAILED') -and -not ($payload.warnings -join ' ').Contains('SYNTHETIC_PRIVATE_GETTER_ERROR')) ('SAFE_DIAGNOSTIC_'+$source.id)
+                Check (-not ($payload.warnings -join ' ').Contains('SYNTHETIC_PRIVATE_GETTER_ERROR')) ('SAFE_DIAGNOSTIC_'+$source.id)
                 Check (-not $payload.data.Contains($source.dataProperty)) ('FAILED_GETTER_IS_NOT_REPORTED_AS_NULL_'+$source.id)
-                # Existing single-try collector layout still skips later sources.
-                # This is a limitation to review, not independent subsource isolation.
+                if ($collector -eq 'SmartScreen') {
+                    Check ($payload.data.Count -eq 2 -and $script:propertyReads -eq 3) ('SMARTSCREEN_INDEPENDENT_SOURCES_'+$source.id)
+                } elseif ($collector -eq 'SystemHardening') {
+                    Check (($payload.warnings -join ' ').Contains('REGISTRY_PROPERTY_READ_FAILED')) ('LEGACY_GETTER_ERROR_CODE_'+$source.id)
+                }
             }
         }
+        $script:propertyReadMode='missing'
+        $uac=Get-WinSecUACEvidence
+        Check ($uac.status -ceq 'COMPLETED' -and -not $uac.data.policies.exists -and $uac.data.policies.values.Count -eq 0) 'UAC_ABSENT_KEY_DOES_NOT_DEFAULT_POLICY'
+
+        $script:securityRecords=@{
+            Status=[pscustomobject]@{AMRunningMode='Passive';RealTimeProtectionEnabled=$false;Unexpected='SYNTHETIC_PRIVATE_VALUE'}
+            Preference=[pscustomobject]@{PUAProtection=$null;AttackSurfaceReductionRules_Ids=@('SYNTHETIC_RULE_A','SYNTHETIC_RULE_B');AttackSurfaceReductionRules_Actions=@(1);ExclusionPath=@('SYNTHETIC_PRIVATE_VALUE');ExclusionProcess=@('SYNTHETIC_PRIVATE_VALUE')}
+            BitLocker=[pscustomobject]@{MountPoint='SYNTHETIC_DRIVE';EncryptionPercentage=0;KeyProtector=@(@{RecoveryPassword='SYNTHETIC_PRIVATE_VALUE'});RecoveryPassword='SYNTHETIC_PRIVATE_VALUE'}
+            SecureBoot=$false
+            Firmware=[pscustomobject]@{BiosFirmwareType='SYNTHETIC_UEFI';BiosSerialNumber='SYNTHETIC_PRIVATE_VALUE'}
+            TPM=[pscustomobject]@{TpmPresent=$false;TpmReady=$false;OwnerAuth='SYNTHETIC_PRIVATE_VALUE'}
+            DeviceGuard=[pscustomobject]@{SecurityServicesConfigured=@(1,2);SecurityServicesRunning=@(2);Unexpected='SYNTHETIC_PRIVATE_VALUE'}
+        }
+        $script:securityModes=@{}
+        function Get-SyntheticSecurityRecord {
+            param([string]$Source)
+            switch ($script:securityModes[$Source]) {
+                'denied' {Write-Error -Category PermissionDenied -Message 'SYNTHETIC_PRIVATE_PROVIDER_DETAIL' -ErrorAction Stop}
+                'unavailable' {throw [System.Management.Automation.CommandNotFoundException]::new('SYNTHETIC_PRIVATE_PROVIDER_DETAIL')}
+                'empty' {return}
+            }
+            return $script:securityRecords[$Source]
+        }
+        function Get-MpComputerStatus {[CmdletBinding()]param() Get-SyntheticSecurityRecord Status}
+        function Get-MpPreference {[CmdletBinding()]param() Get-SyntheticSecurityRecord Preference}
+        function Get-BitLockerVolume {[CmdletBinding()]param() Get-SyntheticSecurityRecord BitLocker}
+        function Confirm-SecureBootUEFI {[CmdletBinding()]param() Get-SyntheticSecurityRecord SecureBoot}
+        function Get-ComputerInfo {[CmdletBinding()]param([string[]]$Property) Get-SyntheticSecurityRecord Firmware}
+        function Get-Tpm {[CmdletBinding()]param() Get-SyntheticSecurityRecord TPM}
+        function Get-CimInstance {
+            [CmdletBinding()]param([string]$Namespace,[string]$ClassName)
+            if ($Namespace -cne 'root\Microsoft\Windows\DeviceGuard' -or $ClassName -cne 'Win32_DeviceGuard') {throw 'Unexpected CIM source'}
+            Get-SyntheticSecurityRecord DeviceGuard
+        }
+        function Check-Redaction {
+            param($Payload,[string]$Name)
+            Check ((ConvertTo-Json $Payload -Depth 12 -Compress) -notmatch 'SYNTHETIC_PRIVATE_') $Name
+        }
+
+        $defender=Get-WinSecWindowsDefenderEvidence
+        Check ($defender.status -ceq 'COMPLETED' -and $defender.data.computerStatus.AMRunningMode -ceq 'Passive' -and -not $defender.data.computerStatus.RealTimeProtectionEnabled) 'DEFENDER_PRESERVES_PASSIVE_MODE_AND_FALSE'
+        Check ($defender.data.preferences.Contains('PUAProtection') -and $null -eq $defender.data.preferences.PUAProtection -and
+            $defender.data.preferences.AttackSurfaceReductionRules_Ids.Count -eq 2 -and $defender.data.preferences.AttackSurfaceReductionRules_Actions.Count -eq 1) 'DEFENDER_PRESERVES_NULL_AND_SEPARATE_ASR_ARRAYS'
+        Check-Redaction $defender 'DEFENDER_DOES_NOT_STORE_EXCLUSIONS_OR_UNLISTED_VALUES'
+        $script:securityModes.Status='denied'
+        $defender=Get-WinSecWindowsDefenderEvidence
+        Check ($defender.status -ceq 'PARTIAL' -and $defender.data.Contains('preferences') -and -not $defender.data.Contains('computerStatus') -and
+            $defender.warnings.Count -eq 1 -and $defender.warnings[0] -ceq 'Get-MpComputerStatus: PermissionDenied') 'DEFENDER_DENIED_STATUS_KEEPS_PREFERENCES_AND_SAFE_CATEGORY'
+        Check-Redaction $defender 'DEFENDER_DENIED_DETAIL_OMITTED'
+        $script:securityModes.Preference='unavailable'
+        $defender=Get-WinSecWindowsDefenderEvidence
+        Check ($defender.status -ceq 'ERROR' -and $defender.data.Count -eq 0 -and $defender.warnings.Count -eq 2) 'DEFENDER_NO_SUCCESSFUL_SOURCE_IS_ERROR'
+
+        $volumes=Get-WinSecBitLockerEvidence
+        Check ($volumes.status -ceq 'COMPLETED' -and $volumes.data.volumes.Count -eq 1 -and $volumes.data.volumes[0].EncryptionPercentage -eq 0) 'BITLOCKER_PRESERVES_ZERO_ENCRYPTION'
+        Check-Redaction $volumes 'BITLOCKER_EXCLUDES_PROTECTORS_AND_RECOVERY_PASSWORD'
+        $script:securityModes.BitLocker='empty'
+        $volumes=Get-WinSecBitLockerEvidence
+        Check ($volumes.status -ceq 'COMPLETED' -and $volumes.data.volumes -is [array] -and $volumes.data.volumes.Count -eq 0) 'BITLOCKER_VALID_EMPTY_COLLECTION'
+        $script:securityModes.BitLocker='unavailable'
+        $volumes=Get-WinSecBitLockerEvidence
+        Check ($volumes.status -ceq 'ERROR' -and -not $volumes.data.Contains('volumes') -and $volumes.warnings.Count -eq 1) 'BITLOCKER_UNAVAILABLE_SOURCE_IS_ERROR'
+        Check-Redaction $volumes 'BITLOCKER_UNAVAILABLE_DETAIL_OMITTED'
+
+        $secureBoot=Get-WinSecSecureBootEvidence
+        Check ($secureBoot.status -ceq 'COMPLETED' -and $secureBoot.data.enabled -is [bool] -and -not $secureBoot.data.enabled) 'SECURE_BOOT_EXPLICIT_FALSE'
+        Check-Redaction $secureBoot 'SECURE_BOOT_EXCLUDES_FIRMWARE_SERIAL'
+        foreach ($result in @($null,'False')) {
+            $script:securityRecords.SecureBoot=$result
+            $secureBoot=Get-WinSecSecureBootEvidence
+            Check ($secureBoot.status -ceq 'PARTIAL' -and -not $secureBoot.data.Contains('enabled') -and $secureBoot.data.Contains('firmware') -and $secureBoot.warnings.Count -eq 1) ('SECURE_BOOT_NON_BOOLEAN_NOT_CONVERTED_'+[string]$result)
+        }
+        $script:securityModes.SecureBoot='empty';$script:securityModes.Firmware='empty'
+        $secureBoot=Get-WinSecSecureBootEvidence
+        Check ($secureBoot.status -ceq 'ERROR' -and $secureBoot.data.Count -eq 0 -and $secureBoot.warnings.Count -eq 2) 'SECURE_BOOT_TWO_EMPTY_SOURCES_ARE_ERROR'
+        $script:securityModes.Remove('SecureBoot');$script:securityRecords.SecureBoot=$true
+        $secureBoot=Get-WinSecSecureBootEvidence
+        Check ($secureBoot.status -ceq 'PARTIAL' -and $secureBoot.data.enabled -eq $true -and -not $secureBoot.data.Contains('firmware') -and $secureBoot.warnings.Count -eq 1) 'SECURE_BOOT_VALID_VALUE_SURVIVES_EMPTY_FIRMWARE'
+        $script:securityModes.SecureBoot='denied';$script:securityModes.Firmware='unavailable'
+        $secureBoot=Get-WinSecSecureBootEvidence
+        Check ($secureBoot.status -ceq 'ERROR' -and $secureBoot.data.Count -eq 0 -and $secureBoot.warnings.Count -eq 2) 'SECURE_BOOT_NO_SUCCESSFUL_SOURCE_IS_ERROR'
+        Check-Redaction $secureBoot 'SECURE_BOOT_DENIED_DETAIL_OMITTED'
+
+        $tpm=Get-WinSecTPMEvidence
+        Check ($tpm.status -ceq 'COMPLETED' -and $tpm.data.tpm.TpmPresent -is [bool] -and -not $tpm.data.tpm.TpmPresent) 'TPM_RECORDED_ABSENCE_IS_VALID_EVIDENCE'
+        Check-Redaction $tpm 'TPM_EXCLUDES_OWNER_AUTHORIZATION'
+        $script:securityModes.TPM='unavailable'
+        $tpm=Get-WinSecTPMEvidence
+        Check ($tpm.status -ceq 'ERROR' -and -not $tpm.data.Contains('tpm') -and $tpm.warnings.Count -eq 1) 'TPM_UNAVAILABLE_SOURCE_IS_ERROR'
+        Check-Redaction $tpm 'TPM_UNAVAILABLE_DETAIL_OMITTED'
+
+        $script:propertyReadMode='credential-guard';$script:failurePath=$null
+        $guard=Get-WinSecCredentialGuardEvidence
+        Check ($guard.status -ceq 'COMPLETED' -and $guard.data.deviceGuard.SecurityServicesConfigured.Count -eq 2 -and
+            $guard.data.deviceGuard.SecurityServicesRunning.Count -eq 1 -and $guard.data.policy.values.Locked -eq 0 -and $guard.data.lsaCfg.values.LsaCfgFlags -eq 2) 'CREDENTIAL_GUARD_SEPARATES_RUNTIME_AND_CONFIGURED_VALUES'
+        $guardCatalog=Get-WinSecCatalog | Where-Object {$_.id -ceq 'CredentialGuard'}
+        Check ('Registry:LSA' -cin $guard.sources -and ($guard.sources -join '|') -ceq ($guardCatalog.sources -join '|')) 'CREDENTIAL_GUARD_SOURCES_INCLUDE_LSA_IN_CATALOG_AND_PAYLOAD'
+        Check-Redaction $guard 'CREDENTIAL_GUARD_EXCLUDES_UNLISTED_VALUES'
+        $script:failurePath='HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard'
+        $guard=Get-WinSecCredentialGuardEvidence
+        Check ($guard.status -ceq 'PARTIAL' -and -not $guard.data.Contains('policy') -and $guard.data.Contains('lsaCfg') -and $guard.data.Contains('deviceGuard')) 'CREDENTIAL_GUARD_LSA_SURVIVES_POLICY_FAILURE'
+        Check-Redaction $guard 'CREDENTIAL_GUARD_DENIED_DETAIL_OMITTED'
+        $script:failurePath=$null;$script:securityModes.DeviceGuard='unavailable'
+        $guard=Get-WinSecCredentialGuardEvidence
+        Check ($guard.status -ceq 'PARTIAL' -and -not $guard.data.Contains('deviceGuard') -and $guard.data.Contains('policy') -and $guard.data.Contains('lsaCfg')) 'CREDENTIAL_GUARD_REGISTRY_SURVIVES_CIM_UNAVAILABLE'
         @{checks=$checks.Count;cases=@($checks.ToArray());runtime=$PSVersionTable.PSVersion.ToString();bits=([IntPtr]::Size*8);
-            nativeQueries=$false;actualCollectorBodiesExecuted=3;syntheticSources=9;writerEnabled=$false}
+            nativeQueries=$false;actualCollectorBodiesExecuted=8;syntheticSources=18;writerEnabled=$false}
     }
     if ($Report) {[IO.File]::WriteAllText($Report,(ConvertTo-Json $result -Depth 6))}
     Write-Output ('PASS: '+$result.checks+' shared property reading checks; '+$result.runtime)

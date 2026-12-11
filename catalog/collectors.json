@@ -115,7 +115,8 @@
       "description": "Virtualization-based security, Credential Guard y HVCI",
       "sources": [
         "Win32_DeviceGuard",
-        "Registry:DeviceGuard"
+        "Registry:DeviceGuard",
+        "Registry:LSA"
       ],
       "coverage": [
         "VBS",

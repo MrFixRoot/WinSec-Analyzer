@@ -112,8 +112,13 @@ foreach ($collector in @('UAC','SystemHardening','SmartScreen')) {
     for ($i=0;$i -lt $sources.Count;$i++) {
         $script:Scenario='SUCCESS';$script:FailurePath=$sources[$i].path;$script:Calls.Clear()
         $payload=& $fn
-        $expected=if ($i -eq 0) { 'ERROR' } else { 'PARTIAL' }
-        Check ($payload.status -ceq $expected -and $script:Calls.Count -eq ($i+1)) ('LEGACY_SINGLE_TRY_SKIPS_FOLLOWING_SOURCES_'+$collector+'_'+$i)
+        if ($collector -eq 'SmartScreen') {
+            Check ($payload.status -ceq 'PARTIAL' -and $script:Calls.Count -eq $sources.Count -and
+                $payload.data.Count -eq ($sources.Count-1) -and -not $payload.data.Contains($sources[$i].dataProperty)) ('LEGACY_INDEPENDENT_SOURCE_FAILURE_'+$collector+'_'+$i)
+        } else {
+            $expected=if ($i -eq 0) { 'ERROR' } else { 'PARTIAL' }
+            Check ($payload.status -ceq $expected -and $script:Calls.Count -eq ($i+1)) ('LEGACY_SINGLE_TRY_SKIPS_FOLLOWING_SOURCES_'+$collector+'_'+$i)
+        }
         $results=New-Results $collector
         $results[$sources[$i].id]=@{queryState='ERROR';keyPresence='UNKNOWN';values=@{}}
         $doc=Document $collector $results
