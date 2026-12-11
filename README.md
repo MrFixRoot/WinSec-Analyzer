@@ -126,6 +126,13 @@ cuando sus consultas generan advertencias.
 El selector muestra la version junto a cada dispositivo, por ejemplo
 `Windows 11 24H2`. Si falta en el inventario, consulta el ultimo snapshot
 guardado; si tampoco existe alli, muestra `Windows 11 (version unavailable)`.
+Cada fila muestra el numero de capturas guardadas y avisa si el historial
+esta incompleto, no se puede consultar o el equipo nunca se ha escaneado.
+Para el equipo seleccionado, el selector muestra el ultimo intento y el
+ultimo escaneo exitoso, con su estado y fecha y hora locales calculadas a partir del
+UTC guardado en los manifiestos. Un intento fallido conserva a la vista el
+ultimo exito registrado. El historial se actualiza al entrar al selector
+y despues de agregar, renombrar o borrar un dispositivo.
 No se guardan numeros de serie ni identificadores de CPU. El inventario tambien
 descubre equipos con capturas anteriores, sin crear un scan vacio.
 Si varias instancias actualizan el inventario, cada registro, cambio de nombre
