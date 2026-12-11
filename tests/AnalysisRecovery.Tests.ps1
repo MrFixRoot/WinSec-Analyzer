@@ -183,6 +183,149 @@ try {
         foreach ($text in @('','winsec -a windowsDefender -n','y','','q')) {Add-Answer $text}
         Invoke-WinSecMenu -OutputRoot $menuRoot 6>$null
         Assert-Test (@(Get-ChildItem $menuRoot -Filter manifest.json -File -Recurse).Count -eq 1 -and $script:answers.Count -eq 0) 'The menu must rescan, analyze and return through only the analysis result wait.'
+
+        # Two saved attempts share a device. Only the explicitly selected one can supply evidence.
+        $offlineRoot=Join-Path $testRoot 'offline'
+        $offlineHost=Join-Path $offlineRoot ('Windows11_SYNTHETIC_22000/'+$env:COMPUTERNAME)
+        $selectedRun=Join-Path $offlineHost '20260101T000000Z_SYNTHETIC_SELECTED'
+        $otherRun=Join-Path $offlineHost '20260102T000000Z_SYNTHETIC_OTHER'
+        $selectedManifest=Join-Path $selectedRun 'manifest.json'
+        $otherManifest=Join-Path $otherRun 'manifest.json'
+        $offlineOS=@{family='Windows11';edition='SYNTHETIC';build=22000;productType=1}
+        $selectedEntries=@(foreach ($item in @(
+            @{id='WindowsDefender';status='COMPLETED';problem='Legacy'},
+            @{id='WindowsFirewall';status='PARTIAL';problem=''},
+            @{id='SecureBoot';status='COMPLETED';problem='NoHash'},
+            @{id='UAC';status='COMPLETED';problem='HashMismatch'},
+            @{id='BitLocker';status='COMPLETED';problem='Malformed'},
+            @{id='TPM';status='COMPLETED';problem='Missing'},
+            @{id='SmartScreen';status='COMPLETED';problem='DifferentStatus'},
+            @{id='SMB';status='COMPLETED';problem='DifferentRun'}
+        )) {
+            $domain=if ($item.id -eq 'SMB') {'NetworkSecurity'} else {'SystemSecurity'}
+            $relative=$domain+'/'+$item.id+'.json'
+            $path=Join-Path $selectedRun $relative
+            $payload=@{schemaVersion='1';collector=$item.id;status=$item.status;data=@{enabled=$true;disabled=$false}}
+            if ($item.problem -ne 'Legacy') {$payload.runId='SYNTHETIC_SELECTED'}
+            if ($item.problem -eq 'DifferentStatus') {$payload.status='PARTIAL'}
+            if ($item.problem -eq 'DifferentRun') {$payload.runId='SYNTHETIC_OTHER'}
+            $digest='0'*64
+            if ($item.problem -ne 'Missing') {
+                [void](Save-WinSecJson $path $payload)
+                if ($item.problem -eq 'Malformed') {[IO.File]::WriteAllText($path,'{synthetic malformed JSON')}
+                $digest=Get-WinSecHash $path
+                if ($item.problem -eq 'HashMismatch') {[IO.File]::AppendAllText($path,' ')}
+                if ($item.problem -eq 'NoHash') {$digest=$null}
+            }
+            @{id=$item.id;domain=$domain;status=$item.status;path=$relative;sha256=$digest}
+        })
+        [void](Save-WinSecJson $selectedManifest @{
+            schemaVersion='1';runId='SYNTHETIC_SELECTED';host=$env:COMPUTERNAME;os=$offlineOS
+            startedAtUtc='2026-01-01T00:00:00Z';status='PARTIAL';collectors=$selectedEntries
+        })
+        $otherEvidence=Join-Path $otherRun 'SystemSecurity/WindowsDefender.json'
+        [void](Save-WinSecJson $otherEvidence @{
+            schemaVersion='1';runId='SYNTHETIC_OTHER';collector='WindowsDefender';status='COMPLETED';data=@{enabled=$false}
+        })
+        [void](Save-WinSecJson $otherManifest @{
+            schemaVersion='1';runId='SYNTHETIC_OTHER';host=$env:COMPUTERNAME;os=$offlineOS
+            startedAtUtc='2026-01-02T00:00:00Z';status='COMPLETED';collectors=@(@{
+                id='WindowsDefender';domain='SystemSecurity';status='COMPLETED';path='SystemSecurity/WindowsDefender.json';sha256=(Get-WinSecHash $otherEvidence)
+            })
+        })
+        $offlineHashes=@{}
+        foreach ($file in Get-ChildItem -LiteralPath $offlineRoot -Filter '*.json' -File -Recurse) {
+            $offlineHashes[$file.FullName]=Get-WinSecHash $file.FullName
+        }
+
+        $script:liveRequests=0
+        $rejectLive={
+            $script:liveRequests++
+            throw 'A live evidence source was called during offline analysis.'
+        }
+        $liveCommands=@(Get-WinSecCatalog | ForEach-Object {$_.function})+@(
+            'Invoke-WinSecCollection','Assert-WinSecWindows11','Get-WinSecLocalDevice','Get-WinSecRegistryValues',
+            'Get-CimInstance','Get-ComputerInfo','Get-ItemProperty','Get-MpComputerStatus','Get-MpPreference',
+            'Get-NetFirewallProfile','Get-NetFirewallRule','Get-NetFirewallPortFilter','Get-NetFirewallAddressFilter',
+            'Get-NetFirewallApplicationFilter','Get-NetFirewallServiceFilter','Get-BitLockerVolume','Confirm-SecureBootUEFI','Get-Tpm',
+            'Get-SmbServerConfiguration','Get-SmbClientConfiguration','Get-WindowsOptionalFeature','Get-Service',
+            'Get-NetTCPConnection','Get-NetUDPEndpoint','Get-NetAdapter','Get-NetConnectionProfile','Get-NetIPAddress','Get-NetRoute',
+            'Get-DnsClient','Get-DnsClientServerAddress','Get-LocalUser','Get-LocalGroup','Get-LocalGroupMember',
+            'Get-ExecutionPolicy','Get-WinEvent','Get-HotFix','net.exe','secedit.exe','auditpol.exe'
+        )
+        foreach ($command in $liveCommands) {Set-Item -LiteralPath ('Function:local:'+$command) -Value $rejectLive}
+
+        $script:offlineReads=New-Object 'System.Collections.Generic.List[object]'
+        $script:readEvidence=(Get-Command Get-WinSecEvidenceFile -CommandType Function).ScriptBlock
+        function Get-WinSecEvidenceFile {
+            param($Context,[string]$CollectorId)
+            $script:offlineReads.Add([pscustomobject]@{Path=$Context.Path;Collector=$CollectorId})
+            & $script:readEvidence @PSBoundParameters
+        }
+        $selectedSession=New-TestSession $offlineRoot
+        $selectedSession.Snapshot=$otherManifest
+        $selectedSession.Context=Get-WinSecSnapshotManifest $otherManifest
+        $explicit=New-AnalysisCommand $selectedSession
+        $explicit.Snapshot=$selectedManifest
+        Assert-Test ((Confirm-WinSecAnalysisEvidence $selectedSession $explicit 6>$null) -eq 'Ready' -and
+            $explicit.Snapshot -eq $selectedManifest -and $script:answers.Count -eq 0) 'Menu readiness must keep a valid explicit historical snapshot without prompting.'
+        $script:offlineReads.Clear()
+        winsec -a system -n -Session $selectedSession -Snapshot $selectedManifest -NoBanner 6>$null
+        $systemAnalysis=Get-Content (Join-Path $selectedRun 'export/nistcsf/systemSecurity.json') -Raw | ConvertFrom-Json
+        Assert-Test ($systemAnalysis.sourceRunId -eq 'SYNTHETIC_SELECTED') 'An explicit historical snapshot must override the newer session context.'
+        $expectedStates=@{
+            WindowsDefender='COMPLETED';WindowsFirewall='PARTIAL';SecureBoot='INTEGRITY_ERROR';UAC='INTEGRITY_ERROR'
+            BitLocker='INTEGRITY_ERROR';TPM='MISSING_FILE';CredentialGuard='NOT_COLLECTED';SmartScreen='INTEGRITY_ERROR'
+        }
+        foreach ($collector in $expectedStates.Keys) {
+            $states=@($systemAnalysis.categories | ForEach-Object {$_.evidence} | Where-Object {$_.collector -eq $collector})
+            Assert-Test ($states.Count -gt 0 -and @($states | Where-Object {$_.state -ne $expectedStates[$collector]}).Count -eq 0) ('NIST must preserve the offline state for '+$collector+'.')
+        }
+        Assert-Test (@($systemAnalysis.categories | Where-Object {$_.status -eq 'PARTIAL_EVIDENCE'}).Count -gt 0 -and $null -eq $systemAnalysis.score) 'NIST must report mixed evidence availability without a compliance score.'
+        Assert-Test (@($script:offlineReads | Where-Object {$_.Path -ne $selectedManifest -or $_.Collector -eq 'SMB'}).Count -eq 0 -and
+            @($script:offlineReads | Group-Object Collector | Where-Object {$_.Count -ne 1}).Count -eq 0 -and
+            @($script:offlineReads | Where-Object {$_.Collector -eq 'WindowsDefender'}).Count -eq 1) 'NIST must verify only selected evidence and reuse the result across categories.'
+
+        $script:offlineReads.Clear()
+        winsec -a smb -n -Snapshot $selectedManifest -OutputRoot $offlineRoot -NoBanner 6>$null
+        $smbAnalysis=Get-Content (Join-Path $selectedRun 'export/nistcsf/smb.json') -Raw | ConvertFrom-Json
+        $smbStates=@($smbAnalysis.categories | ForEach-Object {$_.evidence})
+        Assert-Test ($smbStates.Count -gt 0 -and @($smbStates | Where-Object {$_.collector -ne 'SMB' -or $_.state -ne 'INTEGRITY_ERROR'}).Count -eq 0 -and
+            $script:offlineReads.Count -eq 1 -and $script:offlineReads[0].Collector -eq 'SMB') 'Control analysis must reject evidence copied from a different run, even when the hash matches.'
+
+        $originalRoot=$script:WinSecRoot
+        $baselineRoot=Join-Path $testRoot 'offline-baseline'
+        $catalog=Get-Content (Join-Path $originalRoot 'catalog/collectors.json') -Raw | ConvertFrom-Json
+        [void](Save-WinSecJson (Join-Path $baselineRoot 'catalog/collectors.json') $catalog)
+        $rules=@(foreach ($collector in $expectedStates.Keys) {
+            @{id=('SYNTHETIC-'+$collector);title=$collector;verified=$true;collector=$collector;path='data.enabled';operator='istrue';expected=$true}
+        })+@(@{id='SYNTHETIC-NEGATIVE';title='Negative complete check';verified=$true;collector='WindowsDefender';path='data.disabled';operator='istrue';expected=$true})
+        [void](Save-WinSecJson (Join-Path $baselineRoot 'config/baselines/local/SYNTHETIC.json') @{
+            schemaVersion='1';framework='WinSec Baseline';verified=$true;rules=$rules
+            baseline=@{name='SYNTHETIC';version='TEST';targetOS='Windows11';edition='SYNTHETIC';profile='SYNTHETIC';source='SYNTHETIC_PROJECT_AUTHORED'}
+        })
+        $script:offlineReads.Clear()
+        try {
+            $script:WinSecRoot=$baselineRoot
+            winsec -a system -w -Snapshot $selectedManifest -OutputRoot $offlineRoot -NoBanner 6>$null
+        } finally { $script:WinSecRoot=$originalRoot }
+        $offlineBaseline=Get-Content (Join-Path $selectedRun 'export/winsecbaseline/systemSecurity.json') -Raw | ConvertFrom-Json
+        Assert-Test ($offlineBaseline.sourceRunId -eq 'SYNTHETIC_SELECTED' -and $offlineBaseline.summary.passed -eq 1 -and
+            $offlineBaseline.summary.failed -eq 1 -and $offlineBaseline.summary.notAssessed -eq ($expectedStates.Count-1)) 'Only complete, verified evidence may yield PASS or FAIL.'
+        Assert-Test (@($offlineBaseline.findings | Where-Object {$_.collector -ne 'WindowsDefender' -and $_.status -ne 'NOT_ASSESSED'}).Count -eq 0) 'Partial, missing and corrupt evidence must remain unassessed.'
+        Assert-Test (@($script:offlineReads | Where-Object {$_.Path -ne $selectedManifest -or $_.Collector -eq 'SMB'}).Count -eq 0 -and
+            @($script:offlineReads | Group-Object Collector | Where-Object {$_.Count -ne 1}).Count -eq 0 -and
+            @($script:offlineReads | Where-Object {$_.Collector -eq 'WindowsDefender'}).Count -eq 1) 'Rules for the same collector must reuse one verified offline read.'
+
+        Add-Answer 'n'
+        $decline=New-AnalysisCommand $selectedSession -Target UAC
+        $decline.Snapshot=$selectedManifest
+        Assert-Test ((Confirm-WinSecAnalysisEvidence $selectedSession $decline 6>$null) -eq 'Cancelled') 'Declining recovery of corrupt evidence must cancel without scanning.'
+        Assert-Test ($script:liveRequests -eq 0 -and $script:answers.Count -eq 0 -and
+            @(Get-ChildItem -LiteralPath $offlineRoot -Filter manifest.json -File -Recurse).Count -eq 2) 'Offline analysis and declined recovery must never call live sources or create a snapshot.'
+        foreach ($path in $offlineHashes.Keys) {
+            Assert-Test ((Get-WinSecHash $path) -eq $offlineHashes[$path]) 'Offline analysis must leave every original manifest and evidence file unchanged.'
+        }
         Write-Output ('PASS: '+$script:assertions+' analysis recovery assertions')
     } $testRoot
 } finally {
