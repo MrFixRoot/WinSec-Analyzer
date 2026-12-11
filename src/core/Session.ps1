@@ -95,20 +95,51 @@ function Get-WinSecSessionSnapshot {
 }
 
 function Close-WinSecSession {
-    param($Session)
+    param($Session,[switch]$AllowBusyExit)
     if ($null -eq $Session -or $Session.Closed) { return }
-    if ($null -ne $Session.Context -and $Session.RunId -and (Test-Path -LiteralPath $Session.Snapshot -PathType Leaf)) {
-        $context=Get-WinSecSnapshotManifest -Snapshot $Session.Snapshot
-        if ($context.Manifest.runId -ne $Session.RunId -or $context.Manifest.sessionState -ne 'OPEN') {
-            throw 'La captura no pertenece a esta sesion abierta.'
-        }
-        $context.Manifest.sessionState='CLOSED'
-        if ($context.Manifest.status -eq 'RUNNING') { $context.Manifest.status='PARTIAL' }
-        $context.Manifest.finishedAtUtc=(Get-Date).ToUniversalTime().ToString('o')
-        [void](Save-WinSecJson -Path $context.Path -Value $context.Manifest)
-        $Session.Context=$context
+    if ($null -eq $Session.Context -or -not $Session.RunId -or -not (Test-Path -LiteralPath $Session.Snapshot -PathType Leaf)) {
+        $Session.Closed=$true;return
     }
-    $Session.Closed=$true
+    $root=Get-WinSecOutputRoot $Session.OutputRoot
+    $snapshot=Resolve-WinSecJsonFilePath $Session.Snapshot
+    $saved=$Session.Context.Manifest
+    $hostRoot=Join-Path (Join-Path $root ('Windows11_'+(ConvertTo-WinSecSafeName $saved.os.edition)+'_'+$saved.os.build)) (ConvertTo-WinSecSafeName $saved.host)
+    if (-not $snapshot.StartsWith($hostRoot+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'La captura de la sesion esta fuera del dispositivo o OutputRoot protegido.'
+    }
+    [void](Assert-WinSecDevicePath $root $snapshot)
+    try {
+        Invoke-WinSecDeviceActivity -OutputRoot $root -DeviceId (Get-WinSecDeviceId $saved.host) -Action {
+            Invoke-WinSecJsonFileLock -Path $snapshot -Action {
+                param($lockedPath)
+                if (-not (Test-Path -LiteralPath $lockedPath -PathType Leaf)) {$Session.Closed=$true;return}
+                $context=Get-WinSecSnapshotManifest -Snapshot $lockedPath
+                if ($context.Manifest.runId -cne $Session.RunId -or $context.Manifest.host -ine $saved.host) {
+                    throw 'La captura no pertenece a esta sesion abierta.'
+                }
+                if ($context.Manifest.sessionState -ceq 'CLOSED') {$Session.Context=$context;$Session.Closed=$true;return}
+                if ($context.Manifest.sessionState -cne 'OPEN') {throw 'La captura no pertenece a esta sesion abierta.'}
+                $context.Manifest.sessionState='CLOSED'
+                if ($context.Manifest.status -eq 'RUNNING') { $context.Manifest.status='PARTIAL' }
+                $context.Manifest.finishedAtUtc=(Get-Date).ToUniversalTime().ToString('o')
+                try {[void](Save-WinSecJson -Path $context.Path -Value $context.Manifest -ExistingOnly)} catch {
+                    $cause=$_.Exception.GetBaseException()
+                    if (($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) -and
+                        -not (Test-Path -LiteralPath $lockedPath -PathType Leaf)) {$Session.Closed=$true;return}
+                    throw
+                }
+                $Session.Context=$context
+                $Session.Closed=$true
+            }
+        }
+    } catch {
+        if ($AllowBusyExit -and $_.Exception.GetBaseException().Data['WinSecCode'] -eq 'DEVICE_BUSY') {
+            # Exit closes this UI only. Do not overwrite a manifest currently
+            # owned by another operation, or claim that it was closed on disk.
+            $Session.Closed=$true;return
+        }
+        throw
+    }
 }
 
 function Reset-WinSecSessionForRescan {
@@ -139,12 +170,23 @@ function Get-WinSecAnalysisReadiness {
 
 function New-WinSecCollectionContext {
     param($OS,[string]$OutputRoot,[string]$Domain,[string]$Collector,[switch]$Deep,[switch]$Interactive)
+    Assert-WinSecAdministrator
+    $root=Get-WinSecOutputRoot $OutputRoot
+    Invoke-WinSecDeviceActivity -OutputRoot $root -DeviceId (Get-WinSecDeviceId $env:COMPUTERNAME) -Action {
+        New-WinSecCollectionContextUnderDeviceLock -OS $OS -OutputRoot $root -Domain $Domain -Collector $Collector -Deep:$Deep -Interactive:$Interactive
+    }
+}
+
+function New-WinSecCollectionContextUnderDeviceLock {
+    param($OS,[string]$OutputRoot,[string]$Domain,[string]$Collector,[switch]$Deep,[switch]$Interactive)
+    Assert-WinSecAdministrator
     $root=Get-WinSecOutputRoot -OutputRoot $OutputRoot
     $osFolder='Windows11_'+(ConvertTo-WinSecSafeName $OS.Edition)+'_'+$OS.Build
     $hostFolder=ConvertTo-WinSecSafeName $env:COMPUTERNAME
     $stamp=(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
     $runId=[guid]::NewGuid().ToString('N')
     $base=Join-Path (Join-Path (Join-Path $root $osFolder) $hostFolder) ($stamp+'_'+$runId)
+    [void](Assert-WinSecDevicePath -Root $root -Path $base)
     [void](New-Item -ItemType Directory -Path $base -ErrorAction Stop)
     $osMetadata=ConvertTo-WinSecOSMetadata $OS
     $manifest=[ordered]@{

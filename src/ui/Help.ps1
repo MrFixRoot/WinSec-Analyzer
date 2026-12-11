@@ -14,7 +14,10 @@ function Get-WinSecHelpLines {
     $resolved=Resolve-WinSecDomain $Domain
     $sections=@(Get-WinSecSections)
     if ($resolved -eq 'all') {
-        @('# Ayuda de secciones','','Escanear todas las secciones:','    winsec -s','','Escanear secciones individuales (elige una):',
+        @('# Ayuda de secciones','','Ejecucion obligatoria como administrador elevado. En consola interactiva,',
+          'WinSec solicita UAC si hace falta; cancelar finaliza sin ejecutar collectors.',
+          'Automatizacion: proceso ya elevado y -NonInteractive; no se solicita UAC.',
+          '','Escanear todas las secciones:','    winsec -s','','Escanear secciones individuales (elige una):',
           ('    winsec -s ['+(($sections | ForEach-Object {$_.Command}) -join '|')+']'),
           '','Analizar una seccion o un control:','    winsec -a [section|control] -n|w',
           '    Elige un nombre y una opcion; no escribas los corchetes ni |.',
@@ -28,6 +31,11 @@ function Get-WinSecHelpLines {
             '    winsec -r {0}' -f $rule.id
         }
         @('Correlacion 5: Ejecuta las correlaciones 1, 2, 3 y 4','    winsec -r')
+        @('','Reportar una captura guardada:','    winsec -Report -ReportFormat [Json|Html|Csv|All]',
+          '    Elige un formato; Json es el predeterminado. All crea los tres archivos.',
+          '    Html resume los estados y muestra el indice tecnico; Csv permite filtrar sus filas.',
+          '    Los reportes se guardan en la captura, sin ejecutar otro escaneo.',
+          '    -Snapshot elige la captura; las rutas relativas usan el directorio actual de PowerShell.')
         return
     }
     $section=@($sections | Where-Object {$_.Domain -eq $resolved})[0]

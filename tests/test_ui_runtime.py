@@ -11,6 +11,102 @@ POWERSHELL = shutil.which("powershell.exe") if os.name == "nt" else None
 
 class UiSessionTests(unittest.TestCase):
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_analysis_and_export_against_device_deletion(self):
+        self._check_powershell_script("DerivedActivity.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_session_close_against_device_deletion(self):
+        self._check_powershell_script("SessionCloseConcurrency.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_device_activity_against_scan_and_deletion(self):
+        self._check_powershell_script("DeviceActivity.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_firewall_adapter_full_reader_integration(self):
+        self._check_powershell_script("FirewallReaderIntegration.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_firewall_record_adapter_without_native_queries(self):
+        self._check_powershell_script("FirewallRecordAdapter.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_shared_property_reads_with_synthetic_sources(self):
+        self._check_powershell_script("PropertyReads.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_network_security_collectors_with_synthetic_sources(self):
+        self._check_powershell_script("NetworkSecurity.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_identity_access_collectors_with_synthetic_sources(self):
+        self._check_powershell_script("IdentityAccess.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_services_hardening_collectors_with_synthetic_sources(self):
+        self._check_powershell_script("ServicesHardening.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_concurrent_synthetic_device_inventory(self):
+        self._check_powershell_script("DeviceConcurrency.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_local_storage_atomicity(self):
+        self._check_powershell_script("StorageAtomic.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_synthetic_collection_boundary_for_all_registered_collectors(self):
+        self._check_powershell_script("CollectionBoundary.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_saved_snapshot_reporting(self):
+        self._check_powershell_script("Reporting.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_registry_review_and_projection_plan(self):
+        self._check_powershell_script("RegistryReview.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_registry_pilot_contracts_and_simulations(self):
+        self._check_powershell_script("RegistryPilot.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_offline_collection_preparation(self):
+        self._check_powershell_script("CollectionPreparation.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_evidence_v3_readers(self):
+        self._check_powershell_script("EvidenceV3.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_representation_proposal(self):
+        self._check_powershell_script("RepresentationProposal.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_firewall_fidelity(self):
+        self._check_powershell_script("FirewallFidelity.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_evidence_performance_safety(self):
+        self._check_powershell_script("EvidencePerformance.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_firewall_pilot_simulations(self):
+        self._check_powershell_script("FirewallPilot.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_technical_contract_semantics(self):
+        self._check_powershell_script("EvidenceContracts.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_offline_evidence_readers(self):
+        self._check_powershell_script("EvidenceReaders.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_administrative_execution(self):
+        self._check_powershell_script("Elevation.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_synthetic_ui_and_session_regressions(self):
         self._check_powershell_script("UiSession.Tests.ps1")
 

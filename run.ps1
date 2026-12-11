@@ -14,15 +14,20 @@ param(
     [switch]$Deep,
     [switch]$List,
     [switch]$Report,
+    [ValidateSet('Json','Html','Csv','All')][string]$ReportFormat='Json',
     [switch]$NoBanner,
-    [Alias('h')][switch]$Help
+    [Alias('h')][switch]$Help,
+    [switch]$NonInteractive,
+    [Parameter(DontShow=$true)][switch]$ElevationAttempted
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'WinSecAnalyzer.psm1') -Force -DisableNameChecking
-$p = @{ Scan=$Scan; Domain=$Domain; Nist=$Nist; WinSecBaseline=$WinSecBaseline; Correlate=$Correlate; Deep=$Deep; List=$List; Report=$Report; NoBanner=$NoBanner; Help=$Help }
-if ($Analyze) { $p.Analyze = $Analyze }
-if ($PSBoundParameters.ContainsKey('Correlation')) { $p.Correlation=$Correlation }
-if ($Collector) { $p.Collector = $Collector }
-if ($Snapshot) { $p.Snapshot = $Snapshot }
-if ($OutputRoot) { $p.OutputRoot = $OutputRoot }
-winsec @p
+$p = @{}
+foreach ($key in $PSBoundParameters.Keys) { $p[$key]=$PSBoundParameters[$key] }
+try {
+    winsec @p
+} catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    $code=& (Get-Module WinSecAnalyzer) { param($failure) Get-WinSecExecutionExitCode $failure } $_
+    exit $code
+}

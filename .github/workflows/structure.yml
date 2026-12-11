@@ -3,31 +3,78 @@ on:
   push:
   pull_request:
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  windows-fixtures:
+    # This hosted runner executes fixtures. The application requires Windows 11 client.
+    name: Windows PowerShell 5.1 x64 / synthetic tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: powershell
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m unittest discover -s tests -v
-      - name: Verify development instructions stay private
-        shell: bash
+          architecture: x64
+      - name: Verify and report the test runtime
+        id: runtime
         run: |
-          git check-ignore -q AGENTS.md
-          git check-ignore -q src/collectors/SystemSecurity/AGENTS.md
-          git check-ignore -q CONTRIBUTING.md
-          git check-ignore -q docs/architecture.md
+          $version = $PSVersionTable.PSVersion
+          if ($PSVersionTable.PSEdition -ne 'Desktop' -or $version.Major -ne 5 -or
+              $version.Minor -ne 1 -or -not [Environment]::Is64BitProcess -or
+              $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+            throw 'The fixture suite requires Windows PowerShell 5.1 x64.'
+          }
+          $null = Get-Command powershell.exe -CommandType Application -ErrorAction Stop
+          $os = Get-CimInstance -ClassName Win32_OperatingSystem -Property Caption, BuildNumber, ProductType
+          Write-Host ('{0} (build {1}, ProductType {2}) / Windows PowerShell {3} x64' -f
+            $os.Caption, $os.BuildNumber, $os.ProductType, $version)
+      - name: Verify private paths stay ignored
+        run: |
+          $privatePaths = @(
+            'AGENTS.md'
+            'src/collectors/SystemSecurity/AGENTS.md'
+            'CONTRIBUTING.md'
+            'docs/architecture.md'
+            'device/Windows11_Pro_26100/TEST/SNAPSHOT/manifest.json'
+            'device/inventory.json'
+            'scans/private.scan.json'
+            'config/baselines/local/personal.json'
+          )
+          foreach ($path in $privatePaths) {
+            git check-ignore --quiet -- $path
+            if ($LASTEXITCODE -ne 0) {
+              throw "Unable to verify that the private path is ignored: $path"
+            }
+          }
       - name: Verify user help is tracked
-        shell: bash
         run: |
-          git ls-files --error-unmatch help/README.md help/SystemSecurity.md \
-            help/NetworkSecurity.md help/IdentityAccess.md help/ServicesHardening.md \
-            help/LoggingAuditing.md help/PatchManagement.md
-      - name: Verify private snapshots ignored
-        shell: bash
+          $helpMaps = @(
+            'help/README.md'
+            'help/SystemSecurity.md'
+            'help/NetworkSecurity.md'
+            'help/IdentityAccess.md'
+            'help/ServicesHardening.md'
+            'help/LoggingAuditing.md'
+            'help/PatchManagement.md'
+          )
+          git ls-files --error-unmatch -- $helpMaps
+          if ($LASTEXITCODE -ne 0) {
+            throw 'A public help map is missing from Git.'
+          }
+      - name: Run Python and PowerShell fixture suites
+        run: python -B -m unittest discover -s tests -v
+      - name: Run Pester catalog tests
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         run: |
-          git check-ignore -q device/Windows11_Pro_26100/TEST/SNAPSHOT/manifest.json
-          git check-ignore -q device/inventory.json
-          git check-ignore -q scans/private.scan.json
-          git check-ignore -q config/baselines/local/personal.json
+          $pester = Import-Module Pester -MinimumVersion 5.0 -MaximumVersion '5.*' -PassThru -ErrorAction Stop
+          Write-Host "Pester $($pester.Version)"
+          $result = Invoke-Pester -Path ./tests/Pester -Output Detailed -PassThru
+          if ($result.Result -ne 'Passed' -or $result.PassedCount -lt 1) {
+            throw 'The Pester catalog suite did not pass.'
+          }

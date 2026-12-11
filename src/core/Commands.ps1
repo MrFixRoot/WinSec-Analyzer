@@ -1,6 +1,16 @@
 ﻿function Invoke-WinSecNamedAnalysis {
     param([ValidateSet('nist','winsec')][string]$Framework,[int]$Correlation,[string]$Snapshot,[string]$OutputRoot,[string]$CollectorFilter,[string]$DomainFilter,$Session)
     $context=Get-WinSecSnapshotManifest -Snapshot $Snapshot -OutputRoot $OutputRoot
+    Invoke-WinSecSnapshotActivity -Context $context -Action {
+        param($freshContext)
+        $analysisParameters=@{Context=$freshContext;Correlation=$Correlation;CollectorFilter=$CollectorFilter;DomainFilter=$DomainFilter;Session=$Session}
+        if ($Framework) {$analysisParameters.Framework=$Framework}
+        Invoke-WinSecNamedAnalysisUnderDeviceLock @analysisParameters
+    }
+}
+
+function Invoke-WinSecNamedAnalysisUnderDeviceLock {
+    param($Context,[ValidateSet('nist','winsec')][string]$Framework,[int]$Correlation,[string]$CollectorFilter,[string]$DomainFilter,$Session)
     if ($context.Manifest.os.family -ne 'Windows11' -or [int]$context.Manifest.os.build -lt 22000) {
         throw 'Solo se analizan snapshots de Windows 11.'
     }
@@ -64,10 +74,15 @@ function winsec {
         [switch]$Deep,
         [switch]$List,
         [switch]$Report,
+        [ValidateSet('Json','Html','Csv','All')][string]$ReportFormat='Json',
         [switch]$NoBanner,
         [Alias('h')][switch]$Help,
-        [Parameter(DontShow=$true)]$Session
+        [Parameter(DontShow=$true)]$Session,
+        [switch]$NonInteractive,
+        [Parameter(DontShow=$true)][switch]$ElevationAttempted
     )
+    if (-not (Initialize-WinSecExecution -Parameters $PSBoundParameters -NonInteractive:$NonInteractive -ElevationAttempted:$ElevationAttempted)) { return }
+    if ($PSBoundParameters.ContainsKey('ReportFormat') -and -not $Report) { throw 'ReportFormat requiere -Report.' }
     if ($Nist -and $WinSecBaseline) { throw 'Selecciona un solo framework: -n para NIST CSF o -w para WinSec Baseline.' }
     if ($Analyze -and -not ($Nist -or $WinSecBaseline)) { throw 'Usa winsec -a <control|seccion> -n o -w; un solo framework por comando.' }
     if (($Nist -or $WinSecBaseline) -and -not $Analyze) { throw 'Indica el objetivo con -a <control|seccion>.' }
@@ -130,7 +145,7 @@ function winsec {
     if ($Correlation -gt 0) { Invoke-WinSecNamedAnalysis -Correlation $Correlation -Snapshot $Snapshot -OutputRoot $OutputRoot -Session $Session }
     if ($Report) {
         $context=Get-WinSecSnapshotManifest -Snapshot $Snapshot -OutputRoot $OutputRoot
-        [void](Invoke-WinSecReport -Context $context -Session $Session)
+        [void](Invoke-WinSecReport -Context $context -Session $Session -Format $ReportFormat)
     }
     if (-not $Scan -and -not $Analyze -and -not $Correlation -and -not $Report) {
         $null=Assert-WinSecWindows11
@@ -139,8 +154,12 @@ function winsec {
 }
 
 function Invoke-WinSecAgentAlias {
-    param([string]$Target,[switch]$Scan,[switch]$Analyze,[switch]$Nist,[switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[switch]$Help)
-    $parameters=@{ Scan=$Scan; Nist=$Nist; WinSecBaseline=$WinSecBaseline; NoBanner=$true; Deep=$Deep; Help=$Help }
+    [CmdletBinding()]
+    param([string]$Target,[switch]$Scan,[switch]$Analyze,[switch]$Nist,[switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[switch]$Help,[switch]$NonInteractive)
+    $parameters=@{ Scan=$Scan; Nist=$Nist; WinSecBaseline=$WinSecBaseline; NoBanner=$true; Deep=$Deep; Help=$Help; NonInteractive=$NonInteractive }
+    foreach ($key in $PSBoundParameters.Keys) {
+        if ($key -notin @('Target','Analyze')) { $parameters[$key]=$PSBoundParameters[$key] }
+    }
     if ($Analyze) { $parameters.Analyze=$Target }
     else {
         $selection=Resolve-WinSecTarget $Target
@@ -154,48 +173,48 @@ function Invoke-WinSecAgentAlias {
 
 function win-defender {
     [CmdletBinding()]
-    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help)
+    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help,[switch]$NonInteractive)
     Invoke-WinSecAgentAlias -Target 'WindowsDefender' @PSBoundParameters
 }
 
 function win-firewall {
     [CmdletBinding()]
-    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help)
+    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help,[switch]$NonInteractive)
     Invoke-WinSecAgentAlias -Target 'WindowsFirewall' @PSBoundParameters
 }
 
 function win-bitlocker {
     [CmdletBinding()]
-    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help)
+    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help,[switch]$NonInteractive)
     Invoke-WinSecAgentAlias -Target 'BitLocker' @PSBoundParameters
 }
 
 function win-update {
     [CmdletBinding()]
-    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help)
+    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help,[switch]$NonInteractive)
     Invoke-WinSecAgentAlias -Target 'WindowsUpdate' @PSBoundParameters
 }
 
 function win-network {
     [CmdletBinding()]
-    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help)
+    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help,[switch]$NonInteractive)
     Invoke-WinSecAgentAlias -Target 'network' @PSBoundParameters
 }
 
 function win-identity {
     [CmdletBinding()]
-    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help)
+    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help,[switch]$NonInteractive)
     Invoke-WinSecAgentAlias -Target 'identity' @PSBoundParameters
 }
 
 function win-logging {
     [CmdletBinding()]
-    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help)
+    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help,[switch]$NonInteractive)
     Invoke-WinSecAgentAlias -Target 'logging' @PSBoundParameters
 }
 
 function win-services {
     [CmdletBinding()]
-    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help)
+    param([Alias('s')][switch]$Scan,[Alias('a')][switch]$Analyze,[Alias('n')][switch]$Nist,[Alias('w')][switch]$WinSecBaseline,[string]$Snapshot,[string]$OutputRoot,[switch]$Deep,[Alias('h')][switch]$Help,[switch]$NonInteractive)
     Invoke-WinSecAgentAlias -Target 'ServicesHardening' @PSBoundParameters
 }

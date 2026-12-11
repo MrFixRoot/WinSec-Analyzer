@@ -115,7 +115,8 @@
       "description": "Virtualization-based security, Credential Guard y HVCI",
       "sources": [
         "Win32_DeviceGuard",
-        "Registry:DeviceGuard"
+        "Registry:DeviceGuard",
+        "Registry:LSA"
       ],
       "coverage": [
         "VBS",
@@ -182,7 +183,8 @@
       "description": "Servicio y listeners locales de WinRM",
       "sources": [
         "Get-Service",
-        "WSMan:"
+        "WSMan:",
+        "Registry:WinRM Service"
       ],
       "coverage": [
         "WinRM service",

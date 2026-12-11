@@ -49,3 +49,7 @@ config/baselines/local/*
 !config/baselines/local/.gitkeep
 # Keep previously stored local material private; never load it as a baseline.
 config/benchmarks/local/
+
+# Generated Python test caches
+__pycache__/
+*.py[cod]
