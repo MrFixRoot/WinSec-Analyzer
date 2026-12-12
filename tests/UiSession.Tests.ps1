@@ -25,6 +25,44 @@ try {
             try { & $Action } catch { $threw=$true }
             Assert-Test $threw $Message
         }
+        function New-TestRawUI {
+            param([int]$MaxWidth,[int]$MaxHeight,[int]$BufferHeight)
+            $ui=[pscustomobject]@{
+                MaxPhysicalWindowSize=[System.Management.Automation.Host.Size]::new($MaxWidth,$MaxHeight)
+                CurrentWindow=[System.Management.Automation.Host.Size]::new(80,25)
+                CurrentBuffer=[System.Management.Automation.Host.Size]::new(80,$BufferHeight)
+                ResizeAttempts=0
+                RejectResize=$false
+            }
+            $ui | Add-Member -MemberType ScriptProperty -Name BufferSize -Value { $this.CurrentBuffer } -SecondValue { $this.CurrentBuffer=$args[0] }
+            $ui | Add-Member -MemberType ScriptProperty -Name WindowSize -Value { $this.CurrentWindow } -SecondValue {
+                $this.ResizeAttempts++
+                $size=$args[0]
+                if ($this.RejectResize -or $size.Width -gt $this.BufferSize.Width -or $size.Height -gt $this.BufferSize.Height) {
+                    throw 'Synthetic window resize rejected.'
+                }
+                $this.CurrentWindow=$size
+            }
+            return $ui
+        }
+
+        $ui=New-TestRawUI -MaxWidth 150 -MaxHeight 50 -BufferHeight 25
+        Set-WinSecDefaultWindowSize -RawUI $ui
+        Assert-Test ($ui.WindowSize.Width -eq 120 -and $ui.WindowSize.Height -eq 35) 'Opening the interactive menu must target 120 columns by 35 rows.'
+        Assert-Test ($ui.BufferSize.Width -eq 120 -and $ui.BufferSize.Height -eq 35) 'The buffer must grow before the window when both dimensions are too small.'
+        Set-WinSecDefaultWindowSize -RawUI $ui
+        Assert-Test ($ui.ResizeAttempts -eq 1) 'A window already at the target size must skip the resize.'
+
+        $ui=New-TestRawUI -MaxWidth 104 -MaxHeight 30 -BufferHeight 3000
+        Set-WinSecDefaultWindowSize -RawUI $ui
+        Assert-Test ($ui.WindowSize.Width -eq 104 -and $ui.WindowSize.Height -eq 30) 'The resize must respect the physical maximum on both axes.'
+        Assert-Test ($ui.BufferSize.Height -eq 3000) 'Resizing must preserve existing scrollback capacity.'
+
+        $ui=New-TestRawUI -MaxWidth 150 -MaxHeight 50 -BufferHeight 3000
+        $ui.RejectResize=$true
+        Set-WinSecDefaultWindowSize -RawUI $ui
+        Assert-Test ($ui.ResizeAttempts -eq 1 -and $ui.WindowSize.Width -eq 80) 'A host that rejects resizing must let the menu open with its current dimensions.'
+
         $script:osQueries=0; $script:collectorCalls=@{WindowsDefender=0;SMB=0}
         $script:nativeProgressCalls=0
         function Write-Progress {param($Activity,$Status,$PercentComplete,[switch]$Completed) $script:nativeProgressCalls++}

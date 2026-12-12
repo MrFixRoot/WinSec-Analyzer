@@ -270,6 +270,32 @@ function Confirm-WinSecAnalysisEvidence {
     }
 }
 
+function Set-WinSecDefaultWindowSize {
+    param($RawUI)
+
+    try {
+        if ($null -eq $RawUI) { $RawUI=$Host.UI.RawUI }
+        $width=120
+        $height=35
+        $maximum=$RawUI.MaxPhysicalWindowSize
+        if ($maximum.Width -gt 0) { $width=[math]::Min($width,$maximum.Width) }
+        if ($maximum.Height -gt 0) { $height=[math]::Min($height,$maximum.Height) }
+
+        $window=$RawUI.WindowSize
+        if ($window.Width -eq $width -and $window.Height -eq $height) { return }
+
+        $buffer=$RawUI.BufferSize
+        if ($buffer.Width -lt $width -or $buffer.Height -lt $height) {
+            $bufferWidth=[math]::Max($buffer.Width,$width)
+            $bufferHeight=[math]::Max($buffer.Height,$height)
+            $RawUI.BufferSize=[System.Management.Automation.Host.Size]::new($bufferWidth,$bufferHeight)
+        }
+        $RawUI.WindowSize=[System.Management.Automation.Host.Size]::new($width,$height)
+    } catch {
+        # The menu remains usable when the host does not support resizing.
+    }
+}
+
 function Invoke-WinSecMenu {
     param([string]$OutputRoot,[string]$Snapshot)
     $session=New-WinSecSession -OutputRoot $OutputRoot -Snapshot $Snapshot

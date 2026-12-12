@@ -9,6 +9,7 @@ try {
         param($testRoot)
         $script:assertions=0; $script:admin=$false; $script:interactive=$true; $script:launchMode='accept'
         $script:launches=0; $script:collections=0; $script:menus=0; $script:queries=0
+        $script:resizes=0
         function Assert-Test {param([bool]$Condition,[string]$Message) if (-not $Condition) {throw ('FAIL: '+$Message)}; $script:assertions++}
         function Assert-ExitCode {
             param([scriptblock]$Action,[int]$Code)
@@ -30,7 +31,8 @@ try {
             return [pscustomobject]@{Id=12345}
         }
         function Invoke-WinSecCollection {param($Domain,$Collector,$OutputRoot,[switch]$Deep,$Session) $script:collections++;return 'SYNTHETIC'}
-        function Invoke-WinSecMenu {param($OutputRoot,$Snapshot) $script:menus++}
+        function Set-WinSecDefaultWindowSize { $script:resizes++ }
+        function Invoke-WinSecMenu {param($OutputRoot,$Snapshot) $script:menus++; $script:resizesAtMenu=$script:resizes}
         function Assert-WinSecWindows11 {
             $script:queries++
             [pscustomobject]@{Edition='SYNTHETIC';Build=26100;Caption='SYNTHETIC';Arch='SYNTHETIC';Warnings=@()}
@@ -40,10 +42,16 @@ try {
         $script:admin=$true
         winsec -s windowsDefender -NonInteractive -NoBanner 6>$null
         Assert-Test ($script:launches -eq 0 -and $script:collections -eq 1) 'An elevated process must dispatch normally without UAC.'
-        winsec -s windowsDefender -NonInteractive -ElevationAttempted -NoBanner 6>$null
+        winsec -s windowsDefender -ElevationAttempted -NoBanner 6>$null
         Assert-Test ($script:launches -eq 0 -and $script:collections -eq 2) 'A successfully elevated child must continue without a second UAC request.'
+        Assert-Test ($script:resizes -eq 0) 'Direct collection must leave the window dimensions alone.'
         winsec -NoBanner 6>$null
-        Assert-Test ($script:menus -eq 1) 'An elevated invocation must retain the interactive menu.'
+        Assert-Test ($script:menus -eq 1 -and $script:resizesAtMenu -eq 1) 'The default window size must be requested before rendering an elevated interactive menu.'
+        winsec -NoBanner -NonInteractive 6>$null
+        $script:interactive=$false
+        winsec -NoBanner 6>$null
+        $script:interactive=$true
+        Assert-Test ($script:menus -eq 3 -and $script:resizes -eq 1) 'The explicit automation switch and a noninteractive host must skip resizing.'
         $beforeQueries=$script:queries; $beforeMenus=$script:menus; $beforeCollections=$script:collections
 
         # Accepted elevation ends the original invocation before any dispatch.
@@ -60,7 +68,7 @@ try {
         }
         Assert-Test ($script:launches -eq 9 -and $script:collections -eq $beforeCollections) 'Every direct public command must pass through the same elevation gate.'
         winsec -NoBanner
-        Assert-Test ($script:menus -eq $beforeMenus) 'Opening the menu must also end the original invocation after relaunch.'
+        Assert-Test ($script:menus -eq $beforeMenus -and $script:resizes -eq 1) 'Opening the menu must end the original invocation after relaunch, before resizing.'
 
         # Cancellation, failures, retries and automation must fail closed.
         foreach ($case in @(@('cancel',1223),@('fail',1))) {
