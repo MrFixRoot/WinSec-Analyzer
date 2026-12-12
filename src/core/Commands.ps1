@@ -149,6 +149,7 @@ function winsec {
     }
     if (-not $Scan -and -not $Analyze -and -not $Correlation -and -not $Report) {
         $null=Assert-WinSecWindows11
+        if (Test-WinSecInteractiveExecution -NonInteractive:$NonInteractive) { Set-WinSecDefaultWindowSize }
         Invoke-WinSecMenu -OutputRoot $OutputRoot -Snapshot $Snapshot
     }
 }
