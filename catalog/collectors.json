@@ -503,14 +503,15 @@
       "description": "Indicadores locales de reinicio pendiente",
       "sources": [
         "Registry:WindowsUpdate RebootRequired",
-        "Registry:CBS RebootPending"
+        "Registry:CBS RebootPending",
+        "Registry:Session Manager"
       ],
       "coverage": [
         "Windows Update reboot required",
         "Component Based Servicing reboot",
         "Pending file rename indicator"
       ],
-      "deepNote": ""
+      "deepNote": "La lectura cubre solo estos tres indicadores locales de reinicio."
     }
   ]
 }
