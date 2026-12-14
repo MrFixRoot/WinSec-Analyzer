@@ -378,10 +378,13 @@ En los comandos cortos, `-a` es un switch porque el objetivo ya esta definido.
 
 Las opciones se presentan en orden alfabetico y se ejecutan por separado:
 
-- **NIST CSF 2.0 (`-n`):** prioridad actual del proyecto. Relaciona las
-  evidencias con categorias del marco y explica sus limites de cobertura.
-  `EVIDENCE_AVAILABLE` indica disponibilidad de evidencia; no acredita
-  cumplimiento, certificacion ni puntuacion NIST.
+- **NIST CSF 2.0 (`-n`):** relaciona evidencia local guardada con categorias
+  del marco. En cada categoria, `limitation` documenta el alcance de la
+  relacion y las subcategorias pertinentes. `evidence` muestra los collectors
+  del objetivo solicitado y sus estados en el snapshot elegido.
+  `EVIDENCE_AVAILABLE` indica que la evidencia de esos collectors en la captura
+  se verifico y esta registrada como `COMPLETED`. El resultado conserva
+  `score: null`.
 - **WinSec Baseline (`-w`):** linea base propia para seleccionar configuraciones
   importantes de Windows 11 a partir de documentacion tecnica y buenas practicas
   de seguridad de distintas fuentes. Sus criterios se redactaran y verificaran
@@ -389,7 +392,8 @@ Las opciones se presentan en orden alfabetico y se ejecutan por separado:
   terceros. Todavia no incluye reglas activas: devuelve `NOT_CONFIGURED` hasta
   disponer de un conjunto propio verificado y aplicable a la edicion/perfil.
 
-Referencia del marco: [NIST CSF 2.0](https://www.nist.gov/cyberframework).
+El mapeo de `config/mappings/nist-csf-2.0.json` toma como referencia el apendice A
+de la publicacion final. [NIST CSWP 29](https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final)
 
 ## Correlaciones entre dominios
 
