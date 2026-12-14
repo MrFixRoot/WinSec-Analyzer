@@ -22,27 +22,52 @@ try {
         $manifest=@{schemaVersion='1';host='=SYNTHETIC<script>alert(1)</script>';runId='SYNTHETIC_RUN';status='PARTIAL';
             os=@{family='Windows11';build=22631;productType=1};collectors=@(
                 @{id='Synthetic';domain='SystemSecurity';status='PARTIAL';path='evidence.json';sha256=$sha},
-                @{id='Missing';domain='SystemSecurity';status='ERROR';path='missing.json';sha256=('a'*64)})}
+                @{id='Missing';domain='SystemSecurity';status='ERROR';path='missing.json';sha256=('a'*64)},
+                @{id='StorageError';domain='SystemSecurity';status='ERROR';path=$null;sha256=$null})}
         [void](Save-WinSecJson $manifestPath $manifest)
         $context=Get-WinSecSnapshotManifest $manifestPath
         $manifestSha=Get-WinSecHash $manifestPath
-        $derived=Join-Path $temporary 'export/nistcsf/systemSecurity.json'
+        $derivedRelative='export/nistcsf/systemSecurity.json'
+        $correlationRelative='correlations/synthetic.json'
+        $derived=Join-Path $temporary $derivedRelative
+        $correlation=Join-Path $temporary $correlationRelative
         [void](Save-WinSecJson $derived @{status='OBSERVATIONAL';private='SYNTHETIC_DERIVED_VALUE'})
+        [void](Save-WinSecJson $correlation @{status='INSUFFICIENT_EVIDENCE';private='SYNTHETIC_CORRELATION_VALUE'})
         $derivedSha=Get-WinSecHash $derived
+        $correlationSha=Get-WinSecHash $correlation
         $paths=@(Invoke-WinSecReport -Context $context -Format All 6>$null)
         Check ($paths.Count -eq 3) 'ALL_THREE_FORMATS'
         $json=Get-Content ($paths | Where-Object {$_ -like '*.json'}) -Raw -Encoding UTF8 | ConvertFrom-Json
         Check ($json.reportType -ceq 'WinSec Evidence Index' -and $json.sourceRunId -ceq 'SYNTHETIC_RUN') 'DEFAULT_JSON_CONTRACT_PRESERVED'
-        Check ($json.analyses.Count -eq 1 -and $json.analyses[0].sha256 -ceq $derivedSha) 'DERIVED_HASH_INDEXED'
+        $jsonError=@($json.collectors | Where-Object {$_.id -ceq 'StorageError'})
+        Check ($jsonError.Count -eq 1 -and $jsonError[0].status -ceq 'ERROR' -and
+            $null -ne $jsonError[0].PSObject.Properties['path'] -and $null -eq $jsonError[0].path -and
+            $null -ne $jsonError[0].PSObject.Properties['sha256'] -and $null -eq $jsonError[0].sha256) 'JSON_PRESERVES_FAILED_STORAGE_NULLS'
+        $indexed=@{}
+        foreach ($entry in $json.analyses) { $indexed[$entry.path]=$entry.sha256 }
+        Check ($json.analyses.Count -eq 2 -and $indexed[$derivedRelative] -ceq $derivedSha -and
+            $indexed[$correlationRelative] -ceq $correlationSha) 'ANALYSIS_AND_CORRELATION_HASHES_INDEXED'
         $html=Get-Content ($paths | Where-Object {$_ -like '*.html'}) -Raw -Encoding UTF8
         $csv=Get-Content ($paths | Where-Object {$_ -like '*.csv'}) -Raw -Encoding UTF8
         Check ($html.Contains('&lt;script&gt;') -and -not $html.Contains('<script>')) 'HTML_ESCAPES_UNTRUSTED_METADATA'
         Check ($html.Contains('Content-Security-Policy') -and -not $html.Contains('<script src=')) 'HTML_HAS_NO_ACTIVE_EXTERNAL_DEPENDENCIES'
-        Check (-not $html.Contains('SYNTHETIC_PRIVATE_VALUE') -and -not $csv.Contains('SYNTHETIC_DERIVED_VALUE')) 'ONLY_INDEX_METADATA_EXPORTED'
+        Check ($html.Contains('<tr><td>collector</td><td>StorageError</td><td>SystemSecurity</td><td>ERROR</td><td></td><td></td><td></td><td>MISSING</td></tr>')) 'HTML_INDEX_INCLUDES_FAILED_STORAGE_ROW'
+        Check (($html+$csv) -notmatch 'SYNTHETIC_(PRIVATE|DERIVED|CORRELATION)_VALUE') 'ONLY_INDEX_METADATA_EXPORTED'
         $rows=@($csv | ConvertFrom-Csv)
-        Check ($rows.Count -eq 3 -and @($rows | Where-Object {$_.integrity -eq 'VERIFIED'}).Count -eq 1) 'CSV_VERIFIED_SOURCE'
-        Check (@($rows | Where-Object {$_.integrity -eq 'MISSING'}).Count -eq 1) 'MISSING_IS_NOT_VERIFIED'
-        Check (@($rows | Where-Object {$_.integrity -eq 'HASHED_DERIVED_OUTPUT'}).Count -eq 1) 'DERIVED_NOT_AUTHENTICATED'
+        Check ($rows.Count -eq 5 -and @($rows | Where-Object {$_.integrity -eq 'VERIFIED'}).Count -eq 1) 'CSV_VERIFIED_SOURCE'
+        $missing=@($rows | Where-Object {$_.id -ceq 'Missing'})
+        Check ($missing.Count -eq 1 -and $missing[0].integrity -ceq 'MISSING' -and $missing[0].path -ceq 'missing.json' -and
+            $missing[0].expectedSha256 -ceq ('a'*64) -and [string]::IsNullOrEmpty($missing[0].observedSha256)) 'MISSING_FILE_RETAINS_PATH_AND_EXPECTED_HASH'
+        $unsaved=@($rows | Where-Object {$_.id -ceq 'StorageError'})
+        Check ($unsaved.Count -eq 1 -and $unsaved[0].type -ceq 'collector' -and $unsaved[0].status -ceq 'ERROR' -and
+            $unsaved[0].integrity -ceq 'MISSING' -and [string]::IsNullOrEmpty($unsaved[0].path) -and
+            [string]::IsNullOrEmpty($unsaved[0].expectedSha256) -and [string]::IsNullOrEmpty($unsaved[0].observedSha256)) 'FAILED_STORAGE_IS_MISSING_WITHOUT_FILE_METADATA'
+        Check (@($rows | Where-Object {$_.integrity -eq 'HASHED_DERIVED_OUTPUT'}).Count -eq 2) 'DERIVED_NOT_AUTHENTICATED'
+        $historicalRows=@(Get-WinSecReportRows @{collectors=@(
+            @{id='MissingPath';status='ERROR'},@{id='EmptyPath';status='ERROR';path='';sha256=$sha});analyses=@()} $temporary)
+        Check ($historicalRows.Count -eq 2 -and $historicalRows[0].integrity -ceq 'MISSING' -and
+            $historicalRows[1].integrity -ceq 'MISSING' -and $historicalRows[1].expectedSha256 -ceq $sha -and
+            [string]::IsNullOrEmpty($historicalRows[1].observedSha256)) 'HISTORICAL_OMITTED_AND_EMPTY_PATHS_ARE_MISSING'
         Check ($rows[0].host.StartsWith("'=")) 'SPREADSHEET_FORMULA_NEUTRALIZED'
         foreach ($text in @('=1+1','+1','-1','@SUM(A1)',"`t=1",'  =1',([string][char]0xFEFF+'=1'))) {
             $malicious=[pscustomobject]@{type='collector';id=$text;domain='Synthetic';status='PARTIAL';path='evidence.json';expectedSha256='';observedSha256='';integrity='UNVERIFIED'}
@@ -82,10 +107,11 @@ try {
         $context.Manifest.os.productType=3
         Fails {Invoke-WinSecReport $context} 'SERVER_SNAPSHOT_REJECTED'
         $context.Manifest.os.productType=1
-        Check ((Get-WinSecHash $source) -ceq $sha -and (Get-WinSecHash $manifestPath) -ceq $manifestSha -and (Get-WinSecHash $derived) -ceq $derivedSha) 'SOURCE_MANIFEST_AND_DERIVED_UNCHANGED'
+        Check ((Get-WinSecHash $source) -ceq $sha -and (Get-WinSecHash $manifestPath) -ceq $manifestSha -and
+            (Get-WinSecHash $derived) -ceq $derivedSha -and (Get-WinSecHash $correlation) -ceq $correlationSha) 'SOURCE_MANIFEST_AND_DERIVED_UNCHANGED'
         # A junction in a derived subtree must never be followed by the indexer.
         $outside=Join-Path $temporary 'outside';[void](New-Item -ItemType Directory -Path $outside)
-        $junction=Join-Path $temporary 'correlations'
+        $junction=Join-Path $temporary 'correlations/linked'
         [void](New-Item -ItemType Junction -Path $junction -Target $outside)
         try { Fails {Invoke-WinSecReport $context} 'DERIVED_REPARSE_PATH_REJECTED' }
         finally { [IO.Directory]::Delete($junction) }
