@@ -518,7 +518,8 @@ try {
         Invoke-WinSecMenu -OutputRoot $testRoot
         Assert-Test (($script:views -join ',') -eq 'main,section,help,section,control,framework,control,section,main,correlations,main') 'F1 must open context help and Esc must return to the previous view.'
         Assert-Test ($script:answers.Count -eq 0) 'Q must exit without an extra confirmation.'
-        foreach ($text in @('','winsec -s | Out-Host','','winsec -s | Out-Host','winsec -s windowsDefender','q')) {
+        $missingOperation="winsec -Snapshot '"+$fresh.Snapshot.Replace("'","''")+"'"
+        foreach ($text in @('','winsec -s | Out-Host','',$missingOperation,'winsec -s windowsDefender','q')) {
             $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=$false;Text=$text})
         }
         $waitsBefore=$script:resultWaits
@@ -552,14 +553,63 @@ try {
         Assert-Test ($script:nativeProgressCalls -eq 0) 'Interactive scans must keep progress below the logo instead of using the native progress overlay.'
         Assert-Test ($script:views[$viewsBefore+1] -eq 'section:SystemSecurity' -and $script:views[$viewsBefore+3] -eq 'section:NetworkSecurity') 'Scan commands must reopen the selected section controls automatically.'
 
+        function Invoke-WinSecNamedAnalysis {
+            param($Framework,$Correlation,$Snapshot,$OutputRoot,$CollectorFilter,$DomainFilter)
+            $script:aliasAnalysis=[pscustomobject]@{Framework=$Framework;Collector=$CollectorFilter;Domain=$DomainFilter;Snapshot=$Snapshot}
+            $script:analysisCalls.Add($script:aliasAnalysis)
+        }
+        function Push-WinSecMenuFixture {
+            param([string[]]$Text)
+            foreach ($item in $Text) {
+                $script:answers.Enqueue([pscustomobject]@{Cancelled=($item -eq 'ESC');HelpRequested=$false;Text=$item})
+            }
+        }
+        $script:analysisCalls=New-Object 'System.Collections.Generic.List[object]'
+        $earlierPath=$uiContext.Path
+        $uiContext.Manifest.collectors | ForEach-Object { $_.collectedAtUtc='2026-01-01T00:00:00Z' }
+        [void](Save-WinSecJson -Path $earlierPath -Value $uiContext.Manifest)
+        $newer=New-WinSecSession -OutputRoot $testRoot
+        winsec -s windowsDefender -Session $newer -NoBanner 6>$null
+        Close-WinSecSession $newer
+        $localComputerName=$env:COMPUTERNAME
+        try {
+            $env:COMPUTERNAME='SYNTHETIC_OTHER_DEVICE'
+            [void](Register-WinSecDevice -OutputRoot $testRoot -LocalDevice (Get-WinSecLocalDevice))
+            $other=New-WinSecSession -OutputRoot $testRoot
+            winsec -s windowsDefender -Session $other -NoBanner 6>$null
+            Close-WinSecSession $other
+        } finally { $env:COMPUTERNAME=$localComputerName }
+        $earlierHash=Get-WinSecHash $earlierPath
+        $newerHash=Get-WinSecHash $newer.Snapshot
+        $callsBefore=$script:collectorCalls.WindowsDefender
+        $analyze='winsec -a windowsDefender -n'
+
+        Push-WinSecMenuFixture @('',$analyze,'ESC','q')
+        Invoke-WinSecMenu -OutputRoot $testRoot 6>$null
+        Assert-Test ($script:analysisCalls.Count -eq 1 -and $script:analysisCalls[0].Snapshot -eq $newer.Snapshot) 'Without a startup snapshot the menu must select the most recent evidence for the target.'
+
+        $script:analysisCalls.Clear()
+        Push-WinSecMenuFixture @('','ESC','2',$analyze,'ESC','ESC','1',$analyze,'ESC','q')
+        Invoke-WinSecMenu -OutputRoot $testRoot -Snapshot $earlierPath 6>$null
+        Assert-Test ($script:analysisCalls.Count -eq 2 -and $script:analysisCalls[0].Snapshot -eq $other.Snapshot -and
+            $script:analysisCalls[1].Snapshot -eq $newer.Snapshot) 'Switching devices must discard the startup preference and use each device''s history.'
+        Assert-Test ($script:collectorCalls.WindowsDefender -eq $callsBefore -and $script:answers.Count -eq 0) 'Selecting saved evidence across devices must neither collect nor consume extra input.'
+
+        $script:analysisCalls.Clear()
+        $override=$analyze+" -Snapshot '"+$newer.Snapshot.Replace("'","''")+"'"
+        Push-WinSecMenuFixture @('',$analyze,'ESC',$override,'ESC','1','1','a','n','ESC','winsec -s windowsDefender',$analyze,'ESC','q')
+        Invoke-WinSecMenu -OutputRoot $testRoot -Snapshot $uiContext.Base 6>$null
+        $newRun=$script:observedSession.Snapshot
+        Assert-Test ($script:analysisCalls.Count -eq 4 -and $script:analysisCalls[0].Snapshot -eq $earlierPath -and
+            $script:analysisCalls[1].Snapshot -eq $newer.Snapshot -and $script:analysisCalls[2].Snapshot -eq $earlierPath) 'Startup evidence must apply to typed and shortcut analysis, with a per-command explicit override.'
+        Assert-Test ($newRun -notin @($earlierPath,$newer.Snapshot) -and $script:analysisCalls[3].Snapshot -eq $newRun -and
+            $script:collectorCalls.WindowsDefender -eq $callsBefore+1 -and $script:answers.Count -eq 0) 'A manual scan must create a new run and restore automatic analysis selection.'
+        Assert-Test ((Get-WinSecHash $earlierPath) -eq $earlierHash -and (Get-WinSecHash $newer.Snapshot) -eq $newerHash) 'Changing the analysis snapshot must preserve earlier manifests.'
+
         function Invoke-WinSecCollection {
             param($Domain,$Collector,$OutputRoot,$Deep,$Session)
             $script:aliasRoute=[pscustomobject]@{Domain=$Domain;Collector=$Collector}
             return 'SYNTHETIC_PATH'
-        }
-        function Invoke-WinSecNamedAnalysis {
-            param($Framework,$Correlation,$Snapshot,$OutputRoot,$CollectorFilter,$DomainFilter)
-            $script:aliasAnalysis=[pscustomobject]@{Framework=$Framework;Collector=$CollectorFilter;Domain=$DomainFilter}
         }
         foreach ($pair in @(
             @('win-defender','WindowsDefender'),@('win-firewall','WindowsFirewall'),

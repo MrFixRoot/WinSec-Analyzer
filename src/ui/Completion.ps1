@@ -96,7 +96,7 @@ function Get-WinSecCommandCompletion {
         foreach ($key in $allowed) {
             if ($parsed.ContainsKey($key)) { continue }
             if (($key -eq 'WinSecBaseline' -and $parsed.ContainsKey('Nist')) -or ($key -eq 'Nist' -and $parsed.ContainsKey('WinSecBaseline'))) { continue }
-            if ($key -eq 'Collector' -and $parsed.ContainsKey('Domain')) { continue }
+            if ($key -eq 'Collector' -and $parsed['Domain'] -in $catalog.id) { continue }
             $names=@($metadata.Names[$key])
             $choices+=$names[0]
             if ($fragment.Length -gt 2 -and $names.Count -gt 1) { $choices+=$names[1] }
