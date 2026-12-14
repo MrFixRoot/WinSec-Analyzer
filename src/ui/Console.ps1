@@ -298,8 +298,12 @@ function Set-WinSecDefaultWindowSize {
 
 function Invoke-WinSecMenu {
     param([string]$OutputRoot,[string]$Snapshot)
-    $session=New-WinSecSession -OutputRoot $OutputRoot -Snapshot $Snapshot
-    if ($Snapshot) { $session.Context=Get-WinSecSnapshotManifest -Snapshot $Snapshot }
+    $session=New-WinSecSession -OutputRoot $OutputRoot
+    $startupContext=$null; $startupDeviceId=$null
+    if ($Snapshot) {
+        $startupContext=Get-WinSecSnapshotManifest -Snapshot $Snapshot
+        $startupDeviceId=Get-WinSecDeviceId $startupContext.Manifest.host
+    }
     $localDevice=Get-WinSecLocalDevice
     [void](Register-WinSecDevice -OutputRoot $session.OutputRoot -LocalDevice $localDevice -Session $session)
     $catalog=@(Get-WinSecCatalog)
@@ -383,6 +387,12 @@ function Invoke-WinSecMenu {
                         $session=New-WinSecSession -OutputRoot $root
                     }
                     Open-WinSecDeviceHistory -Session $session -DeviceId $selected.id
+                    if ($null -ne $startupContext) {
+                        if ($selected.id -eq $startupDeviceId) {
+                            $session.Snapshot=$startupContext.Path
+                            $session.Context=$startupContext
+                        } else { $startupContext=$null }
+                    }
                     $session.DeviceId=$selected.id; $session.DeviceName=$selected.name
                     $view='main'; $domain='all'; $agent=$null
                 } catch { $deviceNotice=$_.Exception.Message }
@@ -438,7 +448,10 @@ function Invoke-WinSecMenu {
                     $parameters=@{ Correlation=[int]$text; NoBanner=$true; Session=$session }
                 } else {
                     $parameters=ConvertFrom-WinSecInputCommand -Text $text
-                    if ($parameters.Count -eq 0) { throw 'Pulsa F1 para consultar los comandos disponibles.' }
+                    if (-not ($parameters['Scan'] -or $parameters['Analyze'] -or $parameters['Correlate'] -or
+                        $parameters.ContainsKey('Correlation') -or $parameters['List'] -or $parameters['Report'])) {
+                        throw 'Indica una operacion. Pulsa F1 para consultar los comandos disponibles.'
+                    }
                     $parameters.Session=$session
                     $parameters.NoBanner=$true
                 }
@@ -450,6 +463,9 @@ function Invoke-WinSecMenu {
                     Show-WinSecBanner
                 }
                 if (-not $isScan -and $parameters.ContainsKey('Analyze')) {
+                    if ($null -ne $startupContext -and -not $parameters.ContainsKey('Snapshot')) {
+                        $parameters.Snapshot=$startupContext.Path
+                    }
                     $decision=Confirm-WinSecAnalysisEvidence -Session $session -Parameters $parameters
                     if ($decision -eq 'Quit') { $quit=$true; continue }
                     if ($decision -eq 'Cancelled') { continue }
@@ -458,6 +474,8 @@ function Invoke-WinSecMenu {
             } catch {
                 Add-WinSecWarning -Session $session -Message $_.Exception.Message
                 continue
+            } finally {
+                if ($session.RunId) { $startupContext=$null }
             }
             if ($isScan) {
                 if ($null -ne $scanSelection) {

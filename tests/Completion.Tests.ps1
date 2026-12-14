@@ -36,6 +36,8 @@ try {
             Assert-Test ($matches -notcontains '-w' -and $matches -notcontains '-n' -and $matches -contains '-Snapshot') 'Completion must exclude duplicate and conflicting framework flags, including their aliases.'
         }
         Assert-Test ((Get-WinSecCommandCompletion 'winsec -s system -d').Matches -contains '-Deep') 'Scan options must complete after their target.'
+        Assert-Test ((Get-WinSecCommandCompletion 'winsec -s system -coll').Matches -ccontains '-Collector') 'A section scan must offer the collector flag.'
+        Assert-Test ((Get-WinSecCommandCompletion 'winsec -s windowsDefender -coll').Matches.Count -eq 0) 'A control scan must omit the conflicting collector flag.'
         Assert-Test ((Get-WinSecCommandCompletion 'winsec -an').Matches -contains '-Analyze') 'Long parameter aliases must complete when typed.'
         foreach ($text in @('Get-Service -','winsec -s; Get-Service','winsec -s | Get-Service','winsec -s > output.txt','& winsec -s','winsec -a $(Get-Service)','winsec -a $env:USERNAME','winsec -Snapshot ''C:\example path','winsec -s zzzzz')) {
             Assert-Test ((Get-WinSecCommandCompletion $text).Matches.Count -eq 0) 'Unsafe, unsupported or unmatched text must not produce completions.'

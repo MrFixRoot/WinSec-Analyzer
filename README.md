@@ -327,6 +327,11 @@ historial; no se sustituyen los ultimos datos por otros mas antiguos para
 ocultar archivos faltantes. Cada analisis usa una sola captura y guarda alli
 su exportacion. `-Snapshot` permite elegir expresamente una captura historica.
 
+Si abres el menu con `-Snapshot`, selecciona en el inventario el equipo de esa
+captura. El menu la usa por defecto al analizar hasta que abras otro equipo o
+inicies una captura nueva. Un `-Snapshot` en el comando de analisis tiene
+preferencia para ese comando.
+
 Si faltan la captura o sus JSON registrados, el menu pregunta si deseas
 reescanear. **Y/S** confirma; **N**, Enter o Esc cancela el analisis.
 Confirmar inicia un run nuevo, aun cuando haya otras capturas; conserva el
@@ -336,8 +341,6 @@ analizar JSON no consulta Windows. La CLI fuera del menu no abre esta pregunta
 ni reescanea automaticamente.
 
 Las correlaciones usan la captura actual, sin mezclar sesiones.
-Al abrir el menu con una captura historica, esta puede analizarse; el primer
-escaneo crea una captura nueva.
 
 La ayuda muestra `winsec -a [section|control] -n|w` y los nombres disponibles:
 secciones en la ayuda general y controles del dominio en la ayuda de seccion

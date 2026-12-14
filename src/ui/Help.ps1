@@ -41,11 +41,7 @@ function Get-WinSecHelpLines {
     $section=@($sections | Where-Object {$_.Domain -eq $resolved})[0]
     $controls=@(Get-WinSecCatalog | Where-Object {$_.domain -eq $resolved})
     if ($controls.Count -eq 0) { throw 'No hay controles registrados en esta seccion.' }
-    $names=@(foreach ($control in $controls) {
-        $name=[string]$control.id
-        $prefix=[regex]::Match($name,'^[A-Z]+(?=[A-Z][a-z]|$)|^[A-Z]')
-        if ($prefix.Success) { $prefix.Value.ToLowerInvariant()+$name.Substring($prefix.Length) } else { $name }
-    })
+    $names=@($controls | ForEach-Object { ConvertTo-WinSecControlName $_.id })
     @(('# Ayuda de controles: '+$section.Name),'','Escanear esta seccion:',('    winsec -s '+$section.Command),
       '','Escanear un solo control:',('    winsec -s '+$names[0]),
       '','Analizar una seccion o un control:','    winsec -a [section|control] -n|w',
