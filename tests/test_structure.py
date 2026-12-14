@@ -96,6 +96,25 @@ class RepoStructureTests(unittest.TestCase):
                 references = set(re.findall(r'\b[A-Z]{2}\.[A-Z]{2}-\d{2}\b', entry['note']))
                 self.assertEqual(references, appendix_a_references[entry['category']])
 
+    def test_shipped_baseline_scope_and_sources(self):
+        path = ROOT / 'config/baselines/WinSec/windows11-pro.json'
+        pack = json.loads(path.read_text(encoding='utf8'))
+        self.assertTrue(pack['verified'])
+        self.assertEqual(pack['schemaVersion'], '1')
+        self.assertEqual(pack['framework'], 'WinSec Baseline')
+        self.assertEqual(pack['baseline']['targetOS'], 'Windows11')
+        self.assertEqual(pack['baseline']['edition'], 'Professional')
+        self.assertEqual(pack['productType'], 1)
+        self.assertCountEqual([rule['id'] for rule in pack['rules']], ['WSB-UAC-001', 'WSB-SMB-001'])
+        collectors = {entry['id'] for entry in self.catalog['collectors']}
+        for rule in pack['rules']:
+            with self.subTest(rule=rule['id']):
+                self.assertTrue(rule['verified'])
+                self.assertIn(rule['collector'], collectors)
+                self.assertTrue(rule['source'].startswith('https://learn.microsoft.com/'))
+                self.assertTrue(rule['severity'])
+                self.assertIn(rule['expected'], rule['allowedValues'])
+
     def test_privacy_gitignore(self):
         gi=(ROOT/'.gitignore').read_text(encoding='utf8')
         for word in ['AGENTS.md','/CONTRIBUTING.md','/docs/','.github/agents/',

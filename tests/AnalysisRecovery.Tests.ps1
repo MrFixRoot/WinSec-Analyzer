@@ -326,6 +326,56 @@ try {
             @($script:offlineReads | Group-Object Collector | Where-Object {$_.Count -ne 1}).Count -eq 0 -and
             @($script:offlineReads | Where-Object {$_.Collector -eq 'WindowsDefender'}).Count -eq 1) 'Rules for the same collector must reuse one verified offline read.'
 
+        $packRelative='config/baselines/WinSec/windows11-pro.json'
+        $packPath=Join-Path $baselineRoot $packRelative
+        [void](New-Item -ItemType Directory -Path (Split-Path -Parent $packPath))
+        Copy-Item -LiteralPath (Join-Path $originalRoot $packRelative) -Destination $packPath
+        $baselineCases=@(
+            @{Name='PASS';Uac=1;Smb=$false;State='COMPLETED'},
+            @{Name='FAIL';Uac=0;Smb=$true;State='COMPLETED'},
+            @{Name='NOT_ASSESSED';Uac='1';Smb=0;State='COMPLETED'},
+            @{Name='NOT_ASSESSED';Uac=2;Smb=$null;State='COMPLETED'},
+            @{Name='NOT_ASSESSED';Uac=1;Smb=$false;State='PARTIAL'},
+            @{Name='NOT_ASSESSED';Uac=1;Smb=$false;State='COMPLETED';BadHash=$true}
+        )
+        $builtInBase=Join-Path $testRoot 'BUILT_IN_BASELINE'
+        [void](New-Item -ItemType Directory -Path $builtInBase)
+        $builtInManifest=Join-Path $builtInBase 'manifest.json'
+        $builtInOs=@{family='Windows11';edition='Professional';build=26100;productType=1}
+        $builtInRun='SYNTHETIC_PRO_BASELINE'
+        $script:WinSecRoot=$baselineRoot
+        try {
+            foreach ($case in $baselineCases) {
+                $entries=@(foreach ($id in @('UAC','SMB')) {
+                    $payload=if ($id -eq 'UAC') { @{policies=@{values=@{EnableLUA=$case.Uac}}} }
+                    else { @{server=@{EnableSMB1Protocol=$case.Smb}} }
+                    $filename=$id+'.json'
+                    $evidencePath=Join-Path $builtInBase $filename
+                    [void](Save-WinSecJson $evidencePath @{schemaVersion='1';collector=$id;runId=$builtInRun;status=$case.State;data=$payload})
+                    $hash=if ($case['BadHash']) { '0'*64 } else { Get-WinSecHash $evidencePath }
+                    @{id=$id;status=$case.State;path=$filename;sha256=$hash}
+                })
+                [void](Save-WinSecJson $builtInManifest @{schemaVersion='1';runId=$builtInRun;host='SYNTHETIC';os=$builtInOs;collectors=$entries})
+                foreach ($filter in @('uac','smb')) {
+                    winsec -a $filter -w -Snapshot $builtInManifest -NoBanner 6>$null
+                    $result=Get-Content -LiteralPath (Join-Path $builtInBase ('export/winsecbaseline/'+$filter+'.json')) -Raw -Encoding UTF8 | ConvertFrom-Json
+                    $id=if ($filter -eq 'uac') { 'WSB-UAC-001' } else { 'WSB-SMB-001' }
+                    Assert-Test ($result.status -ceq 'EVALUATED' -and $result.sourceRunId -ceq $builtInRun -and
+                        $result.findings.Count -eq 1 -and $result.findings[0].id -ceq $id -and
+                        $result.findings[0].status -ceq $case.Name -and $null -eq $result.score) ('Built-in baseline must preserve the expected result for '+$id+'.')
+                    if ($case.Name -eq 'NOT_ASSESSED') {
+                        Assert-Test ($null -eq $result.findings[0].observed) 'Unassessed observations must not retain invalid values.'
+                    }
+                }
+            }
+            $context=Get-WinSecSnapshotManifest -Snapshot $builtInManifest
+            $context.Manifest.os.edition='Enterprise'
+            Assert-Test ((Invoke-WinSecBaselineAnalysis $context -CollectorFilter UAC).status -ceq 'NOT_CONFIGURED') 'The shipped pack requires the Professional edition.'
+            $context.Manifest.os.edition='Professional'
+            $context.Manifest.os.PSObject.Properties.Remove('productType')
+            Assert-Test ((Invoke-WinSecBaselineAnalysis $context -CollectorFilter SMB).status -ceq 'NOT_CONFIGURED') 'The shipped profile requires confirmed client metadata.'
+        } finally { $script:WinSecRoot=$originalRoot }
+
         Add-Answer 'n'
         $decline=New-AnalysisCommand $selectedSession -Target UAC
         $decline.Snapshot=$selectedManifest

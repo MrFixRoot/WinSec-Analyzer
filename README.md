@@ -70,8 +70,6 @@ proteger secretos o evitar costes excesivos.
 Windows 11 cliente, PowerShell 5.1, acceso a cmdlets locales de Windows y
 permisos de administrador elevados obligatorios. No se
 requiere acceso a Internet para escanear ni analizar JSON ya guardado.
-La prioridad actual es el mapeo NIST CSF 2.0; WinSec Baseline aun no incluye
-reglas activas.
 
 ## Instalacion
 
@@ -275,7 +273,7 @@ winsec -s patch
 winsec -s windowsDefender     # Un solo control
 
 winsec -a windowsDefender -n   # NIST para este control
-winsec -a windowsDefender -w   # WinSec Baseline para este control
+winsec -a uac -w               # WinSec Baseline para UAC
 winsec -a network -n          # Una seccion
 winsec -a network -w
 
@@ -385,12 +383,14 @@ Las opciones se presentan en orden alfabetico y se ejecutan por separado:
   `EVIDENCE_AVAILABLE` indica que la evidencia de esos collectors en la captura
   se verifico y esta registrada como `COMPLETED`. El resultado conserva
   `score: null`.
-- **WinSec Baseline (`-w`):** linea base propia para seleccionar configuraciones
-  importantes de Windows 11 a partir de documentacion tecnica y buenas practicas
-  de seguridad de distintas fuentes. Sus criterios se redactaran y verificaran
-  dentro del proyecto, con referencias documentadas y sin reproducir reglas de
-  terceros. Todavia no incluye reglas activas: devuelve `NOT_CONFIGURED` hasta
-  disponer de un conjunto propio verificado y aplicable a la edicion/perfil.
+- **WinSec Baseline (`-w`):** la seleccion inicial para Windows 11 Pro cliente
+  comprueba el valor de configuracion de UAC (`EnableLUA`) y si SMBv1 esta
+  deshabilitado en el componente servidor local. El [paquete de reglas](config/baselines/WinSec/windows11-pro.json)
+  registra las fuentes tecnicas y las condiciones. Una observacion ausente,
+  parcial, invalida o con un valor inesperado da `NOT_ASSESSED`. Si ninguna
+  regla aplica al objetivo y al equipo del snapshot, devuelve `NOT_CONFIGURED`.
+  Las reglas fueron probadas con capturas sinteticas y el resultado conserva
+  `score: null`.
 
 El mapeo de `config/mappings/nist-csf-2.0.json` toma como referencia el apendice A
 de la publicacion final. [NIST CSWP 29](https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final)
@@ -429,7 +429,7 @@ WinSec-Analyzer/
 │   ├── collectors/                  # Seis dominios, 32 collectors .ps1
 │   └── ui/                          # Banner/menu/estado
 ├── config/
-│   ├── baselines/WinSec/             # Ejemplo inactivo
+│   ├── baselines/WinSec/             # Reglas propias y ejemplo inactivo
 │   ├── baselines/local/           # Reglas locales propias ignoradas por Git
 │   ├── mappings/                   # NIST CSF 2.0
 │   └── correlation-rules/          # Cuatro correlaciones
@@ -506,8 +506,8 @@ limitaciones de responsabilidad establecidas en LICENSE. El usuario debe evaluar
 su idoneidad y revisar los resultados; una captura no garantiza la seguridad
 del equipo ni acredita cumplimiento oficial.
 
-Los collectors son implementaciones propias. Los futuros criterios de WinSec
-Baseline se desarrollaran dentro del proyecto; las referencias tecnicas y
+Los collectors y los criterios de WinSec Baseline se desarrollan dentro del
+proyecto. Las referencias tecnicas y los
 materiales de terceros conservan sus propios terminos. El uso de NIST CSF 2.0
 sirve para relacionar evidencia y no implica aval, puntuacion ni certificacion
 oficial.

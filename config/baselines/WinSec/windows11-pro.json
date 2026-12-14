@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "1",
+  "framework": "WinSec Baseline",
+  "baseline": {
+    "name": "WinSec Baseline para Windows 11 Pro",
+    "version": "0.1.0",
+    "targetOS": "Windows11",
+    "edition": "Professional",
+    "profile": "Configuracion local del cliente",
+    "source": "PROJECT_AUTHORED"
+  },
+  "productType": 1,
+  "verified": true,
+  "note": "Reglas propias para evaluar configuracion local guardada. Verificacion sintetica de las condiciones.",
+  "rules": [
+    {
+      "id": "WSB-UAC-001",
+      "title": "Modo de aprobacion de administrador configurado como habilitado",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration?tabs=reg",
+      "collector": "UAC",
+      "path": "data.policies.values.EnableLUA",
+      "operator": "equals",
+      "expected": 1,
+      "allowedValues": [0, 1]
+    },
+    {
+      "id": "WSB-SMB-001",
+      "title": "SMBv1 deshabilitado en la configuracion del componente servidor",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/detect-enable-and-disable-smbv1-v2-v3",
+      "collector": "SMB",
+      "path": "data.server.EnableSMB1Protocol",
+      "operator": "isfalse",
+      "expected": false,
+      "allowedValues": [false, true]
+    }
+  ]
+}
