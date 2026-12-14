@@ -30,6 +30,17 @@ function Test-WinSecRuleValue {
     }
 }
 
+function Test-WinSecAllowedObservation {
+    param($Observed,[object[]]$AllowedValues)
+    foreach ($allowed in $AllowedValues) {
+        if ([object]::Equals($Observed,$allowed)) { return $true }
+        if (($allowed -is [int] -or $allowed -is [long]) -and
+            ($Observed -is [int] -or $Observed -is [long] -or $Observed -is [uint32]) -and
+            $Observed -eq $allowed) { return $true }
+    }
+    return $false
+}
+
 function Get-WinSecAnalysisEvidence {
     param($Context,[string]$CollectorId)
     $registered=Get-WinSecContractField $Context.Manifest 'collectors'
@@ -73,24 +84,30 @@ function Get-WinSecAnalysisEvidence {
 function Invoke-WinSecBaselineAnalysis {
     param($Context,[string]$CollectorFilter,[string]$DomainFilter)
     $eligible=@(Get-WinSecCatalog | Where-Object { (-not $CollectorFilter -or $_.id -eq $CollectorFilter) -and (-not $DomainFilter -or $DomainFilter -eq 'all' -or $_.domain -eq $DomainFilter) } | ForEach-Object { $_.id })
+    $packPaths=@(Join-Path $script:WinSecRoot 'config/baselines/WinSec/windows11-pro.json')
     $localDir=Join-Path $script:WinSecRoot 'config/baselines/local'
-    $packs=@()
     if (Test-Path -LiteralPath $localDir) {
-        foreach ($file in @(Get-ChildItem -LiteralPath $localDir -Filter '*.json' -File)) {
-            try {
-                $pack=Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-                if ($pack.framework -ne 'WinSec Baseline' -or $pack.schemaVersion -ne '1' -or $pack.verified -ne $true -or $pack.baseline.targetOS -ne 'Windows11') { continue }
-                # Solo usar packs con metadatos completos y edicion exacta, nunca versiones genericas.
-                if ([string]::IsNullOrWhiteSpace($pack.baseline.name) -or [string]::IsNullOrWhiteSpace($pack.baseline.version) -or [string]::IsNullOrWhiteSpace($pack.baseline.profile) -or [string]::IsNullOrWhiteSpace($pack.baseline.source)) { continue }
-                if ($pack.baseline.edition -ne $Context.Manifest.os.edition) { continue }
-                $packs+=,$pack
-            } catch { Write-Warning ('Pack WinSec Baseline invalido: '+$file.Name+' '+$_.Exception.Message) }
-        }
+        $packPaths+=@(Get-ChildItem -LiteralPath $localDir -Filter '*.json' -File | ForEach-Object { $_.FullName })
+    }
+    $packs=@()
+    foreach ($path in $packPaths) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        try {
+            $pack=Read-WinSecContractJson $path
+            if ($pack.framework -ne 'WinSec Baseline' -or $pack.schemaVersion -ne '1' -or $pack.verified -ne $true -or $pack.baseline.targetOS -ne 'Windows11') { continue }
+            # Solo usar packs con metadatos completos y edicion exacta.
+            if ([string]::IsNullOrWhiteSpace($pack.baseline.name) -or [string]::IsNullOrWhiteSpace($pack.baseline.version) -or [string]::IsNullOrWhiteSpace($pack.baseline.profile) -or [string]::IsNullOrWhiteSpace($pack.baseline.source)) { continue }
+            if ($pack.baseline.edition -ne $Context.Manifest.os.edition) { continue }
+            $requiredProductType=Get-WinSecContractField $pack 'productType'
+            if ($null -ne $requiredProductType -and ($Context.Manifest.os.family -ne $pack.baseline.targetOS -or
+                -not [object]::Equals((Get-WinSecContractField $Context.Manifest.os 'productType'),$requiredProductType))) { continue }
+            $packs+=,$pack
+        } catch { Write-Warning ('Pack WinSec Baseline invalido: '+[IO.Path]::GetFileName($path)) }
     }
     if ($packs.Count -eq 0) {
         return [ordered]@{
             framework='WinSec Baseline'; status='NOT_CONFIGURED'; baseline=$null; findings=@(); score=$null;
-            note='WinSec Baseline esta pendiente de definir. No hay reglas propias verificadas para esta edicion de Windows 11; la prioridad actual es NIST CSF 2.0.'
+            note='No hay reglas de WinSec Baseline aplicables al sistema registrado en la captura.'
         }
     }
     $index=0
@@ -112,7 +129,11 @@ function Invoke-WinSecBaselineAnalysis {
             if ($saved.State -eq 'COMPLETED') {
                 try {
                     $found=Resolve-WinSecJsonPath -Root $saved.Document -Path $rule.path
+                    $allowed=Get-WinSecContractField $rule 'allowedValues'
                     if (-not $found.found -or $null -eq $found.value) { $note='Propiedad no disponible.' }
+                    elseif ($null -ne $allowed -and -not (Test-WinSecAllowedObservation -Observed $found.value -AllowedValues $allowed)) {
+                        $note='Valor de evidencia inesperado para esta regla.'
+                    }
                     else {
                         $observed=$found.value
                         $status=if (Test-WinSecRuleValue -Observed $observed -Operator $rule.operator -Expected $rule.expected) {'PASS'} else {'FAIL'}
