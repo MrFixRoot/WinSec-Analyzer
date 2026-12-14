@@ -215,24 +215,54 @@ try {
             Base=$correlationRoot
             Manifest=[pscustomobject]@{
                 schemaVersion='1';runId='SYNTHETIC_CORRELATION';host='SYNTHETIC';status='COMPLETED'
+                startedAtUtc='2026-01-01T00:00:00.0000000Z'
                 os=[pscustomobject]@{family='Windows11';edition='SYNTHETIC';build=22000;productType=1}
                 collectors=@()
             }
         }
         $rules=Get-Content (Join-Path $script:WinSecRoot 'config/correlation-rules/cross-domain.json') -Raw | ConvertFrom-Json
-        foreach ($id in @($rules.correlations.required | Sort-Object -Unique)) {
+        $correlationIds=@($rules.correlations.required+$rules.correlations.facts.collector | Sort-Object -Unique)
+        $correlationCatalog=@(Get-WinSecCatalog)
+        $observedAt=[datetime]::Parse($correlationContext.Manifest.startedAtUtc).ToUniversalTime()
+        foreach ($id in $correlationIds) {
             $path=Join-Path $correlationRoot ($id+'.json')
-            $null=Save-WinSecJson -Path $path -Value @{schemaVersion='1';collector=$id;status='COMPLETED';data=$correlationData}
-            $correlationContext.Manifest.collectors+= [pscustomobject]@{id=$id;status='COMPLETED';path=($id+'.json');sha256=(Get-WinSecHash $path)}
+            $domain=($correlationCatalog | Where-Object {$_.id -ceq $id}).domain
+            $observedAt=$observedAt.AddSeconds(1)
+            $stamp=$observedAt.ToString('o')
+            $document=@{schemaVersion='1';runId=$correlationContext.Manifest.runId;collector=$id;domain=$domain;
+                collectedAtUtc=$stamp;status='COMPLETED';data=$correlationData}
+            if ($id -ceq 'SystemHardening') {
+                # A required legacy document can omit its run and collector identifiers.
+                $document.Remove('runId')
+                $document.Remove('collector')
+            }
+            $null=Save-WinSecJson -Path $path -Value $document
+            $correlationContext.Manifest.collectors+= [pscustomobject]@{id=$id;domain=$domain;status='COMPLETED';path=($id+'.json');
+                sha256=(Get-WinSecHash $path);collectedAtUtc=$stamp}
         }
-        $correlated=Invoke-WinSecCorrelation -Context $correlationContext -Id 5
+        $queriesBefore=$script:osQueries
+        $originalEvidenceRead=${function:Get-WinSecEvidenceFile}
+        $script:correlationReads=New-Object 'System.Collections.Generic.List[object]'
+        function Get-WinSecEvidenceFile {
+            param($Context,[string]$CollectorId)
+            $script:correlationReads.Add([pscustomobject]@{Id=$CollectorId;Run=$Context.Manifest.runId;Base=$Context.Base})
+            & $originalEvidenceRead -Context $Context -CollectorId $CollectorId
+        }
+        try { $correlated=Invoke-WinSecCorrelation -Context $correlationContext -Id 5 }
+        finally { ${function:Get-WinSecEvidenceFile}=$originalEvidenceRead }
+        Assert-Test ($script:correlationReads.Count -eq $correlationIds.Count -and
+            (($script:correlationReads.Id | Sort-Object -Unique) -join ',') -ceq ($correlationIds -join ',') -and
+            @($script:correlationReads | Where-Object {$_.Run -cne $correlationContext.Manifest.runId -or $_.Base -cne $correlationRoot}).Count -eq 0) 'All four rules must share at most one evidence read per collector within the selected run.'
         Assert-Test (@($correlated.correlations).Count -eq 4) 'PLUS must execute all four correlations.'
-        Assert-Test (@($correlated.correlations | Where-Object {$_.status -ne 'REVIEW_REQUIRED'}).Count -eq 0) 'Optional display properties must not break complete correlations.'
+        Assert-Test (@($correlated.correlations | Where-Object {$_.status -ne 'REVIEW_REQUIRED'}).Count -eq 0) 'Distinct timestamps within one run and legacy metadata must preserve complete correlations.'
         $counts=@($correlated.correlations[0].facts | Where-Object {$_.label -eq 'TCP listening endpoints'})
         Assert-Test ($counts[0].available -and $counts[0].value -eq 0) 'Successfully collected empty arrays must remain available with count zero.'
+        $smbFact=($correlated.correlations[0].facts | Where-Object {$_.collector -ceq 'SMB'})
+        $auditFact=($correlated.correlations[1].facts | Where-Object {$_.collector -ceq 'AuditPolicy'})
+        Assert-Test ($smbFact.available -and $smbFact.value -is [bool] -and $smbFact.value -eq $false -and
+            $auditFact.available -and $auditFact.value -eq 0) 'Boolean false and numeric zero must remain available observations.'
         $correlationManifest=Join-Path $correlationRoot 'manifest.json'
         $null=Save-WinSecJson -Path $correlationManifest -Value $correlationContext.Manifest
-        $queriesBefore=$script:osQueries
         $manifestHash=Get-WinSecHash $correlationManifest
         $correlationEvents=New-WinSecSession -OutputRoot $testRoot
         winsec -r -Snapshot $correlationManifest -Session $correlationEvents -NoBanner 6>$null
@@ -271,10 +301,38 @@ try {
         }
         Assert-Throws {winsec -r -s -Snapshot $correlationManifest -NoBanner} 'Correlation cannot trigger collection.'
         Assert-Test ($script:osQueries -eq $queriesBefore) 'Correlation shortcuts must use saved JSON without querying Windows.'
-        $correlationData.service=$null
         $missingPath=Join-Path $correlationRoot 'WinRM.json'
-        $null=Save-WinSecJson -Path $missingPath -Value @{schemaVersion='1';collector='WinRM';status='PARTIAL';data=$correlationData}
-        ($correlationContext.Manifest.collectors | Where-Object {$_.id -eq 'WinRM'}).sha256=Get-WinSecHash $missingPath
+        $winrmEntry=($correlationContext.Manifest.collectors | Where-Object {$_.id -ceq 'WinRM'})
+        $winrmDocument=Get-Content -LiteralPath $missingPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($badHash in @($null,('a'*64))) {
+            $winrmEntry.sha256=$badHash
+            $bad=Invoke-WinSecCorrelation -Context $correlationContext -Id 1
+            $fact=($bad.correlations[0].facts | Where-Object {$_.collector -ceq 'WinRM'})
+            Assert-Test ($bad.correlations[0].status -ceq 'INSUFFICIENT_EVIDENCE' -and $bad.correlations[0].missing -ccontains 'WinRM' -and
+                -not $fact.available -and $null -eq $fact.value -and $fact.reason) 'Evidence with a missing or incorrect hash must not contribute facts.'
+        }
+        foreach ($case in @(@('runId','SYNTHETIC_OTHER_RUN'),@('collector','TCPListeners'),@('status','PARTIAL'))) {
+            $property=$winrmDocument.PSObject.Properties[$case[0]]
+            $previous=$property.Value
+            $property.Value=$case[1]
+            $null=Save-WinSecJson -Path $missingPath -Value $winrmDocument
+            $winrmEntry.sha256=Get-WinSecHash $missingPath
+            $bad=Invoke-WinSecCorrelation -Context $correlationContext -Id 1
+            $fact=($bad.correlations[0].facts | Where-Object {$_.collector -ceq 'WinRM'})
+            Assert-Test ($bad.correlations[0].status -ceq 'INSUFFICIENT_EVIDENCE' -and $bad.correlations[0].missing -ccontains 'WinRM:data.service.Status' -and
+                -not $fact.available -and $null -eq $fact.value -and $fact.reason) ('Matching bytes must not override mismatching '+$case[0]+' metadata.')
+            $property.Value=$previous
+        }
+        $winrmDocument.status='PARTIAL'
+        $winrmEntry.status='PARTIAL'
+        $null=Save-WinSecJson -Path $missingPath -Value $winrmDocument
+        $winrmEntry.sha256=Get-WinSecHash $missingPath
+        $part=Invoke-WinSecCorrelation -Context $correlationContext -Id 1
+        $fact=($part.correlations[0].facts | Where-Object {$_.collector -ceq 'WinRM'})
+        Assert-Test ($part.correlations[0].status -ceq 'REVIEW_REQUIRED' -and $fact.available -and $fact.value -ceq 'SYNTHETIC') 'A verified PARTIAL document can still contribute an available fact.'
+        $winrmDocument.data.service=$null
+        $null=Save-WinSecJson -Path $missingPath -Value $winrmDocument
+        $winrmEntry.sha256=Get-WinSecHash $missingPath
         $correlated=Invoke-WinSecCorrelation -Context $correlationContext -Id 1
         Assert-Test ($correlated.correlations[0].status -eq 'INSUFFICIENT_EVIDENCE') 'Missing required fact values must mean insufficient evidence.'
         Assert-Test (@($correlated.correlations[0].missing | Where-Object {$_ -eq 'WinRM:data.service.Status'}).Count -eq 1) 'Missing facts must identify the collector and property.'
@@ -285,6 +343,7 @@ try {
         foreach ($id in 2..4) {
             Assert-Test ((Get-WinSecHash (Join-Path $correlationDirectory $correlationNames[$id])) -eq $pairHashes[$id]) 'An individual correlation must preserve other pair files.'
         }
+        Assert-Test ($script:osQueries -eq $queriesBefore) 'Correlating incomplete or invalid saved evidence must never query Windows.'
 
         $parsed=ConvertFrom-WinSecInputCommand "winsec -a WindowsDefender -n -Snapshot 'C:\Synthetic path\manifest.json'"
         Assert-Test ($parsed.Analyze -eq 'WindowsDefender' -and $parsed.Nist -and $parsed.Snapshot -eq 'C:\Synthetic path\manifest.json') 'Literal commands and quoted paths must parse.'

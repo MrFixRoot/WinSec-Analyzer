@@ -158,45 +158,44 @@ function Invoke-WinSecCorrelation {
     # es un selector conjunto, no una quinta regla de correlacion.
     $selected=@($config.correlations | Where-Object { $Id -eq 5 -or $_.id -eq $Id })
     if ($selected.Count -eq 0) { throw "Correlacion no encontrada: $Id" }
-    $output=@()
-    foreach ($rule in $selected) {
-        $missing=@()
-        foreach ($collectorId in $rule.required) {
-            $entry=@($Context.Manifest.collectors | Where-Object { $_.id -eq $collectorId })
-            if ($entry.Count -eq 0 -or $entry[0].status -notin @('COMPLETED','PARTIAL')) {
-                $missing+= $collectorId
-                continue
-            }
-            try {
-                $file=Get-WinSecEvidenceFile -Context $Context -CollectorId $collectorId
-                if ($null -eq $file) { $missing+= $collectorId }
-            } catch { $missing+= $collectorId }
-        }
-        $facts=@()
-        foreach ($fact in $rule.facts) {
+    $definitions=@(foreach ($rule in $selected) { $rule.facts })
+    $collectorIds=@(foreach ($rule in $selected) { $rule.required })+@($definitions | ForEach-Object { $_.collector })
+    $availableByCollector=@{}
+    $observations=@{}
+    foreach ($collectorId in @($collectorIds | Sort-Object -Unique)) {
+        $saved=Get-WinSecAnalysisEvidence -Context $Context -CollectorId $collectorId
+        $verified=$saved.State -in @('COMPLETED','PARTIAL')
+        $availableByCollector[$collectorId]=$verified
+        foreach ($fact in @($definitions | Where-Object { $_.collector -eq $collectorId })) {
             $found=$null
             $reason=$null
-            try {
-                $ev=Get-WinSecEvidenceFile -Context $Context -CollectorId $fact.collector
-                if ($null -ne $ev -and $ev.status -in @('COMPLETED','PARTIAL')) {
-                    $found=Resolve-WinSecJsonPath -Root $ev -Path $fact.path
-                }
-            } catch { $reason=$_.Exception.Message }
+            if ($verified) {
+                try { $found=Resolve-WinSecJsonPath -Root $saved.Document -Path $fact.path }
+                catch { $reason='Propiedad requerida no disponible.' }
+            } else { $reason=$saved.Reason }
             $value=$null
             $available=($null -ne $found -and $found.found -and $null -ne $found.value)
             if ($available) {
                 $display=$fact.PSObject.Properties['display']
                 if ($null -ne $display -and $display.Value -eq 'count') { $value=@($found.value).Count }
                 else { $value=$found.value }
-            } else {
-                $missing+= $fact.collector+':'+$fact.path
-                if (-not $reason) { $reason='Propiedad requerida no disponible o evidencia no evaluable.' }
-            }
-            $facts+= [ordered]@{ label=$fact.label; collector=$fact.collector; available=$available; value=$value; reason=$reason }
+            } elseif (-not $reason) { $reason='Propiedad requerida no disponible o evidencia no evaluable.' }
+            # The definition is the key so facts can show the same path with different labels or displays.
+            $observations[$fact]=[ordered]@{ label=$fact.label; collector=$fact.collector; available=$available; value=$value; reason=$reason }
         }
-        $outStatus=if ($missing.Count -gt 0) {'INSUFFICIENT_EVIDENCE'} else {'REVIEW_REQUIRED'}
-        $output+= [ordered]@{ id=$rule.id; title=$rule.title; domains=@($rule.domains); status=$outStatus; required=$rule.required; missing=$missing; facts=$facts; note=$rule.interpretation }
+        $saved=$null
+        $found=$null
     }
+    $output=@(foreach ($rule in $selected) {
+        $missing=@($rule.required | Where-Object { -not $availableByCollector[$_] })
+        $facts=@(foreach ($fact in $rule.facts) {
+            $observation=$observations[$fact]
+            if (-not $observation.available) { $missing+= $fact.collector+':'+$fact.path }
+            $observation
+        })
+        $outStatus=if ($missing.Count -gt 0) {'INSUFFICIENT_EVIDENCE'} else {'REVIEW_REQUIRED'}
+        [ordered]@{ id=$rule.id; title=$rule.title; domains=@($rule.domains); status=$outStatus; required=$rule.required; missing=$missing; facts=$facts; note=$rule.interpretation }
+    })
     return [ordered]@{ analysis='Cross-Domain Correlations'; status='OBSERVATIONAL'; correlations=$output; note='No se asignan PASS/FAIL sin criterios evaluativos verificados.' }
 }
 

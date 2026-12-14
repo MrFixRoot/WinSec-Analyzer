@@ -401,8 +401,9 @@ Referencia del marco: [NIST CSF 2.0](https://www.nist.gov/cyberframework).
 | 4 | System Security + Logging & Auditing | Defender, firewall y registros habilitados |
 | `winsec -r` | Todas | Ejecuta los cuatro conjuntos anteriores |
 
-Las correlaciones unen datos del **mismo snapshot**, no cruzan datos de
-momentos diferentes. Si falta evidencia, aparece `INSUFFICIENT_EVIDENCE`.
+Las correlaciones unen datos del **mismo snapshot**. Sus controles pueden
+haberse recolectado en distintos lotes del mismo run. Si falta evidencia,
+aparece `INSUFFICIENT_EVIDENCE`.
 La presencia de un puerto local no demuestra exposicion desde Internet.
 La ayuda de las opciones 1-4 muestra el numero y los dominios relacionados,
 por ejemplo `Correlacion 3: Network Security + Identity & Access`.
