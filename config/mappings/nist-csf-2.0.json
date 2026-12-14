@@ -2,7 +2,7 @@
   "schemaVersion": "1",
   "framework": "NIST CSF 2.0",
   "assessmentType": "Evidence mapping only; NOT a NIST compliance assessment",
-  "source": "https://www.nist.gov/cyberframework",
+  "source": "https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final",
   "mappings": [
     {
       "category": "PR.PS",
@@ -21,7 +21,7 @@
         "PowerShellPolicy",
         "WindowsUpdate"
       ],
-      "note": "Los ajustes locales aportan evidencia de configuracion de plataformas."
+      "note": "PR.PS-01 se relaciona con los ajustes guardados de protecciones, arranque, componentes y servicios de Windows. Para PR.PS-02, la politica de Windows Update aporta contexto de configuracion. La aplicacion de practicas organizacionales y el mantenimiento efectivo requieren evidencia adicional."
     },
     {
       "category": "PR.DS",
@@ -30,7 +30,7 @@
         "BitLocker",
         "TPM"
       ],
-      "note": "Datos del cifrado y el hardware; no cubren todas las obligaciones de proteccion de datos."
+      "note": "Para PR.DS-01, el estado y metodo de cifrado de BitLocker aportan evidencia local sobre la confidencialidad de los volumenes registrados. TPM aporta contexto del hardware. La integridad y la disponibilidad de los datos requieren evidencia adicional."
     },
     {
       "category": "PR.AA",
@@ -44,7 +44,7 @@
         "PrivilegeRights",
         "RDP"
       ],
-      "note": "Solo identidades y accesos visibles localmente."
+      "note": "PR.AA-01 se relaciona con las cuentas y grupos visibles. PR.AA-05 se relaciona con las membresias y asignaciones de derechos locales registrados. La politica de contrasenas y la configuracion de RDP aportan contexto. El alcance se limita a identidades y accesos visibles en el equipo."
     },
     {
       "category": "DE.CM",
@@ -55,7 +55,7 @@
         "EventLogConfiguration",
         "WindowsDefender"
       ],
-      "note": "Disponibilidad de telemetria, no comprueba un SOC ni una supervision real."
+      "note": "Para DE.CM-09, los datos guardados describen la configuracion local de auditoria, logging y canales de eventos, y el estado de Defender. Verificar la monitorizacion continua o la deteccion de eventos requiere evidencia adicional."
     },
     {
       "category": "ID.AM",
@@ -67,7 +67,7 @@
         "Services",
         "WindowsFeatures"
       ],
-      "note": "Inventario parcial del endpoint; no inventario organizacional."
+      "note": "Para ID.AM-02, el inventario local incluye software visible, servicios y caracteristicas opcionales de Windows. Adaptadores y endpoints locales aportan contexto de red del equipo. Verificar el inventario de la organizacion requiere evidencia adicional."
     },
     {
       "category": "ID.RA",
@@ -80,7 +80,7 @@
         "PendingReboot",
         "InstalledHotfixes"
       ],
-      "note": "Evidencia tecnica util, no demuestra proceso formal de gestion de riesgos."
+      "note": "Para ID.RA se ofrece contexto tecnico local de configuracion de seguridad y servicios, indicadores de reinicio pendiente y hotfixes visibles. Identificar y validar vulnerabilidades o evaluar el riesgo de la organizacion requiere evidencia adicional."
     }
   ]
 }

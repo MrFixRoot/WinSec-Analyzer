@@ -67,7 +67,9 @@ class RepoStructureTests(unittest.TestCase):
         nist = json.loads((ROOT / 'config/mappings/nist-csf-2.0.json').read_text(encoding='utf8'))
         corr = json.loads((ROOT / 'config/correlation-rules/cross-domain.json').read_text(encoding='utf8'))
         example = json.loads((ROOT / 'config/baselines/WinSec/example-NOT-ACTIVE.json').read_text(encoding='utf8'))
+        self.assertEqual(nist['schemaVersion'], '1')
         self.assertEqual(nist['framework'], 'NIST CSF 2.0')
+        self.assertEqual(nist['source'], 'https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final')
         self.assertEqual(example['framework'], 'WinSec Baseline')
         self.assertEqual(example['baseline']['targetOS'], 'Windows11')
         self.assertEqual(len(corr['correlations']), 4)
@@ -77,7 +79,22 @@ class RepoStructureTests(unittest.TestCase):
         for rule in corr['correlations']:
             self.assertTrue(set(rule['required']).issubset(ids))
             self.assertTrue(all(f['collector'] in ids for f in rule['facts']))
-        self.assertTrue(all(set(c['collectors']).issubset(ids) for c in nist['mappings']))
+        appendix_a_references = {
+            'PR.PS': {'PR.PS-01', 'PR.PS-02'},
+            'PR.DS': {'PR.DS-01'},
+            'PR.AA': {'PR.AA-01', 'PR.AA-05'},
+            'DE.CM': {'DE.CM-09'},
+            'ID.AM': {'ID.AM-02'},
+            'ID.RA': set(),  # Context for risk assessment without a subcategory claim.
+        }
+        self.assertCountEqual([entry['category'] for entry in nist['mappings']], appendix_a_references)
+        for entry in nist['mappings']:
+            with self.subTest(category=entry['category']):
+                self.assertTrue(entry['collectors'])
+                self.assertTrue(set(entry['collectors']).issubset(ids))
+                self.assertTrue(entry['note'].strip())
+                references = set(re.findall(r'\b[A-Z]{2}\.[A-Z]{2}-\d{2}\b', entry['note']))
+                self.assertEqual(references, appendix_a_references[entry['category']])
 
     def test_privacy_gitignore(self):
         gi=(ROOT/'.gitignore').read_text(encoding='utf8')

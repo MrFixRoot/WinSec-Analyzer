@@ -281,7 +281,16 @@ try {
             $states=@($systemAnalysis.categories | ForEach-Object {$_.evidence} | Where-Object {$_.collector -eq $collector})
             Assert-Test ($states.Count -gt 0 -and @($states | Where-Object {$_.state -ne $expectedStates[$collector]}).Count -eq 0) ('NIST must preserve the offline state for '+$collector+'.')
         }
-        Assert-Test (@($systemAnalysis.categories | Where-Object {$_.status -eq 'PARTIAL_EVIDENCE'}).Count -gt 0 -and $null -eq $systemAnalysis.score) 'NIST must report mixed evidence availability without a compliance score.'
+        $mapping=Get-Content -LiteralPath (Join-Path $script:WinSecRoot 'config/mappings/nist-csf-2.0.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $availability=@{'PR.PS'='PARTIAL_EVIDENCE';'PR.DS'='NO_EVIDENCE';'DE.CM'='EVIDENCE_AVAILABLE'}
+        Assert-Test ($systemAnalysis.status -ceq 'EVIDENCE_MAPPING_ONLY' -and $null -ne $systemAnalysis.PSObject.Properties['score'] -and
+            $null -eq $systemAnalysis.score) 'NIST must identify the export as an evidence map with a null score.'
+        Assert-Test ($systemAnalysis.categories.Count -eq $availability.Count) 'The system analysis must return the mapped system evidence categories.'
+        foreach ($category in $systemAnalysis.categories) {
+            $definition=($mapping.mappings | Where-Object {$_.category -ceq $category.category})
+            Assert-Test ($category.status -ceq $availability[$category.category] -and $category.limitation -ceq $definition.note -and
+                -not [string]::IsNullOrWhiteSpace($category.limitation)) 'Each category must retain its evidence availability and the limitations of its mapping.'
+        }
         Assert-Test (@($script:offlineReads | Where-Object {$_.Path -ne $selectedManifest -or $_.Collector -eq 'SMB'}).Count -eq 0 -and
             @($script:offlineReads | Group-Object Collector | Where-Object {$_.Count -ne 1}).Count -eq 0 -and
             @($script:offlineReads | Where-Object {$_.Collector -eq 'WindowsDefender'}).Count -eq 1) 'NIST must verify only selected evidence and reuse the result across categories.'
