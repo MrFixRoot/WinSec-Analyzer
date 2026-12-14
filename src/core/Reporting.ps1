@@ -44,14 +44,16 @@ function Get-WinSecReportRows {
     $prefix=$basePath.TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
     foreach ($entry in @($Report.collectors)) {
         $relative=[string](Get-WinSecOptionalField $entry 'path')
-        if (-not $relative -or [IO.Path]::IsPathRooted($relative) -or $relative.Contains(':') -or
-            @($relative -split '[\\/]' | Where-Object {$_ -in @('','..','.')}).Count -gt 0) { throw 'Ruta de evidencia no segura en reporte.' }
-        $path=Assert-WinSecReportLocalPath (Join-Path $basePath $relative)
-        if (-not $path.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'Evidencia fuera del snapshot.' }
         $expected=[string](Get-WinSecOptionalField $entry 'sha256');$observed='';$integrity='MISSING'
-        if (Test-Path -LiteralPath $path -PathType Leaf) {
-            $observed=Get-WinSecHash $path
-            $integrity=if ($expected -notmatch '\A[0-9a-fA-F]{64}\z') {'UNVERIFIED'} elseif ($expected -ieq $observed) {'VERIFIED'} else {'MISMATCH'}
+        if ($relative) {
+            if ([IO.Path]::IsPathRooted($relative) -or $relative.Contains(':') -or
+                @($relative -split '[\\/]' | Where-Object {$_ -in @('','..','.')}).Count -gt 0) { throw 'Ruta de evidencia no segura en reporte.' }
+            $path=Assert-WinSecReportLocalPath (Join-Path $basePath $relative)
+            if (-not $path.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) { throw 'Evidencia fuera del snapshot.' }
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+                $observed=Get-WinSecHash $path
+                $integrity=if ($expected -notmatch '\A[0-9a-fA-F]{64}\z') {'UNVERIFIED'} elseif ($expected -ieq $observed) {'VERIFIED'} else {'MISMATCH'}
+            }
         }
         [pscustomobject][ordered]@{type='collector';id=[string]$entry.id;domain=[string](Get-WinSecOptionalField $entry 'domain');status=[string]$entry.status;
             path=$relative.Replace('\','/');expectedSha256=$expected;observedSha256=$observed;integrity=$integrity}
