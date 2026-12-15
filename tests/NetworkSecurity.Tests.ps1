@@ -204,6 +204,30 @@ try {
         Confirm-NetworkFixture ($successful.TCPListeners.data.tcp[0].LocalAddress -ceq '192.0.2.1' -and
             $successful.TCPListeners.data.udp[0].LocalAddress -ceq '2001:db8::1' -and
             $successful.TCPListeners.data.udp[0].OwningProcess -eq 0) 'TCP_AND_UDP_ARE_DISTINCT'
+        $script:ws008Records.Tcp=@(foreach ($port in 1234..1238) {
+            $listener=[pscustomobject][ordered]@{LocalAddress='192.0.2.1';LocalPort=$port;State='Listen';OwningProcess=[int]42;
+                CreationTime=[datetimeoffset]::Parse('2026-01-01T00:00:00Z').UtcDateTime;UnrequestedField='SYNTHETIC_PRIVATE_PROPERTY'}
+            switch ($port) {
+                1234 { $listener | Add-Member -NotePropertyName AppliedSetting -NotePropertyValue 'Internet' }
+                1235 { $listener | Add-Member -NotePropertyName AppliedSetting -NotePropertyValue $null }
+                {$_ -in @(1236,1237)} { $listener | Add-Member -MemberType ScriptProperty -Name AppliedSetting -Value { throw 'SYNTHETIC_PRIVATE_TCP_GETTER' } }
+            }
+            $listener
+        })
+        $script:ws008Calls.Clear()
+        $ports=Get-WinSecTCPListenersEvidence
+        $tcp=$ports.data.tcp
+        Confirm-NetworkFixture ($ports.status -ceq 'PARTIAL' -and ($script:ws008Calls -join '|') -ceq 'Tcp|Udp' -and
+            $tcp -is [array] -and ($tcp.LocalPort -join ',') -ceq '1234,1235,1236,1237,1238' -and
+            $tcp[2].OwningProcess -eq 42 -and $tcp[3].State -ceq 'Listen' -and $ports.data.udp.Count -eq 1 -and
+            $ports.data.udp[0].LocalPort -eq 5678) 'TCP_APPLIED_SETTING_FAILURE_PRESERVES_TCP_AND_UDP_ROWS'
+        Confirm-NetworkFixture ($tcp[0].AppliedSetting -ceq 'Internet' -and
+            $tcp[1].Contains('AppliedSetting') -and $null -eq $tcp[1].AppliedSetting -and
+            -not $tcp[2].Contains('AppliedSetting') -and -not $tcp[3].Contains('AppliedSetting') -and
+            -not $tcp[4].Contains('AppliedSetting')) 'TCP_APPLIED_SETTING_DISTINGUISHES_VALUE_NULL_AND_OMISSION'
+        Confirm-NetworkFixture ($ports.warnings.Count -eq 1 -and $ports.warnings[0] -ceq 'TCP listeners: AppliedSetting unavailable on 2 row(s).' -and
+            ($tcp[2].Keys -join '|') -ceq 'LocalAddress|LocalPort|State|OwningProcess|CreationTime' -and
+            (ConvertTo-Json $ports -Depth 10 -Compress) -notmatch 'SYNTHETIC_PRIVATE_') 'TCP_APPLIED_SETTING_REDACTS_GETTER_AND_UNREQUESTED_FIELDS'
         Confirm-NetworkFixture ($successful.NetworkAdapters.data.adapters[0].InterfaceIndex -eq 7 -and
             $successful.NetworkAdapters.data.networkProfiles[0].NetworkCategory -ceq 'Private' -and
             $successful.NetworkAdapters.data.ipAddresses[0].PrefixLength -eq 24 -and

@@ -3,10 +3,19 @@
     param([switch]$Deep)
     $data=[ordered]@{}
     $warnings=New-Object 'System.Collections.Generic.List[string]'
+    $unreadableAppliedSettings=0
     try {
         $data.tcp=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | ForEach-Object {
-            Select-WinSecProperties $_ @('LocalAddress','LocalPort','State','OwningProcess','CreationTime','AppliedSetting')
+            $listener=Select-WinSecProperties $_ @('LocalAddress','LocalPort','State','OwningProcess','CreationTime')
+            try {
+                $setting=Select-WinSecProperties $_ @('AppliedSetting')
+                if ($setting.Contains('AppliedSetting')) { $listener['AppliedSetting']=$setting['AppliedSetting'] }
+            } catch { $unreadableAppliedSettings++ }
+            $listener
         })
+        if ($unreadableAppliedSettings -gt 0) {
+            $warnings.Add(('TCP listeners: AppliedSetting unavailable on {0} row(s).' -f $unreadableAppliedSettings))
+        }
     } catch { $warnings.Add('TCP listeners: '+$_.CategoryInfo.Category) }
     try {
         $data.udp=@(Get-NetUDPEndpoint -ErrorAction Stop | ForEach-Object {

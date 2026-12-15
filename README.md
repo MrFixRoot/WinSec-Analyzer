@@ -85,6 +85,9 @@ Import-Module .\WinSecAnalyzer.psm1 -Force
 
 Desde una consola interactiva sin elevar, WinSec solicita autorizacion mediante
 UAC y relanza la aplicacion conservando los parametros y el directorio de trabajo.
+La politica efectiva del nuevo proceso debe permitir la carga de los scripts.
+Si solo la sesion actual tiene permiso para ejecutarlos, inicia primero una
+consola elevada con la politica aprobada para el entorno.
 La invocacion original termina sin ejecutar collectors. Si ya esta elevado,
 continua sin solicitar permisos otra vez. Si cancelas o falla la elevacion,
 WinSec finaliza con un mensaje de error; no reintenta automaticamente.
@@ -491,9 +494,10 @@ Repetir un analisis actualiza su archivo derivado; conserva los JSON fuente y
 su manifest. No se crea la carpeta `analysis/`. El reporte incluye las nuevas
 rutas y sus hashes.
 
-La lectura admite los formatos de evidencia 1, 2 y 3. Los snapshots historicos
-conservan sus archivos originales al leerlos. Una evidencia canonica necesita
-su paquete tecnico exacto, verificado por SHA-256,
+La lectura admite los formatos de evidencia 1 y 2. La lectura del formato 3
+se limita a `WindowsFirewall`. Los snapshots historicos conservan sus archivos
+originales al leerlos. Una evidencia canonica necesita su paquete tecnico exacto,
+verificado por SHA-256,
 para interpretarse offline; si falta o es incompatible, el analisis informa
 el error sin consultar Windows para completar datos. Los escaneos actuales
 siguen guardando el formato existente.
