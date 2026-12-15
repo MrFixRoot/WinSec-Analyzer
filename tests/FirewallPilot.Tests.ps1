@@ -20,6 +20,7 @@ function Invoke-MockFirewallSource {
     if ($script:Scenario -eq 'EMPTY') {return}
     if ($Name -eq 'profiles') {return [pscustomobject]@{Name='Domain';Enabled='True';DefaultInboundAction='Block'}}
     if ($Name -eq 'rules') {return [pscustomobject]@{Name='SYNTHETIC_RULE';Action='FutureAction';PolicyStoreSourceType='Local';PolicyStoreSource='PersistentStore';Unexpected='MUST_NOT_BE_SERIALIZED'}}
+    if ($Name -eq 'interfaces') {return [pscustomobject]@{InstanceID='SYNTHETIC_INTERFACE';InterfaceType='Any';Unexpected='MUST_NOT_BE_SERIALIZED'}}
     return [pscustomobject]@{InstanceID='SYNTHETIC_FILTER';Protocol='TCP';LocalPort=@('443');LocalAddress=@('Any');Program='SYNTHETIC_PROGRAM';Service='SYNTHETIC_SERVICE'}
 }
 function Get-NetFirewallProfile {param($PolicyStore,$ErrorAction) Invoke-MockFirewallSource 'profiles' $PolicyStore}
@@ -28,14 +29,25 @@ function Get-NetFirewallPortFilter {param($PolicyStore,$ErrorAction) Invoke-Mock
 function Get-NetFirewallAddressFilter {param($PolicyStore,$ErrorAction) Invoke-MockFirewallSource 'addresses' $PolicyStore}
 function Get-NetFirewallApplicationFilter {param($PolicyStore,$ErrorAction) Invoke-MockFirewallSource 'application' $PolicyStore}
 function Get-NetFirewallServiceFilter {param($PolicyStore,$ErrorAction) Invoke-MockFirewallSource 'service' $PolicyStore}
+function Get-NetFirewallInterfaceTypeFilter {param($PolicyStore,$ErrorAction) Invoke-MockFirewallSource 'interfaces' $PolicyStore}
 
 $standard=Get-WinSecWindowsFirewallEvidence
 $standardCalls=@($script:Calls.ToArray());$script:Calls.Clear()
 $deep=Get-WinSecWindowsFirewallEvidence -Deep
 Check ($standard.status -eq 'COMPLETED') 'LEGACY_SUCCESS'
-Check ($standardCalls.Count -eq 6) 'SIX_MOCK_SOURCES'
-Check (($standardCalls -join '|') -ceq ($script:Calls.ToArray() -join '|')) 'LEGACY_DEEP_HAS_SAME_QUERIES'
-Check ((ConvertTo-Json $standard -Depth 12 -Compress) -ceq (ConvertTo-Json $deep -Depth 12 -Compress)) 'LEGACY_DEEP_HAS_SAME_PAYLOAD'
+Check (($standardCalls -join '|') -ceq 'profiles:ActiveStore|rules:ActiveStore|ports:ActiveStore|addresses:ActiveStore|application:ActiveStore|service:ActiveStore') 'STANDARD_QUERIES_SIX_ACTIVE_STORE_SOURCES'
+Check (($script:Calls.ToArray() -join '|') -ceq (($standardCalls+@('interfaces:ActiveStore')) -join '|')) 'DEEP_ADDS_ONE_ACTIVE_STORE_QUERY'
+Check ($standard.data.Count -eq 6 -and -not $standard.data.Contains('interfaceTypeFilters') -and
+    $deep.data.Count -eq 7 -and $deep.status -ceq $standard.status -and $deep.warnings.Count -eq $standard.warnings.Count) 'DEEP_PRESERVES_SHARED_SOURCE_STATUS'
+Check (($deep.sources -join '|') -ceq (($standard.sources+@('Get-NetFirewallInterfaceTypeFilter')) -join '|')) 'DEEP_DECLARATION_IDENTIFIES_EXTRA_SOURCE'
+foreach ($key in $standard.data.Keys) {
+    Check ((ConvertTo-Json -InputObject $standard.data[$key] -Depth 12 -Compress) -ceq
+        (ConvertTo-Json -InputObject $deep.data[$key] -Depth 12 -Compress)) ('DEEP_PRESERVES_SHARED_PAYLOAD_'+$key)
+}
+$interfaces=$deep.data.interfaceTypeFilters
+Check ($interfaces -is [array] -and $interfaces.Count -eq 1 -and
+    ($interfaces[0].Keys -join '|') -ceq 'InstanceID|InterfaceType' -and
+    $interfaces[0].InstanceID -ceq 'SYNTHETIC_INTERFACE' -and $interfaces[0].InterfaceType -ceq 'Any') 'DEEP_INTERFACE_TYPE_ALLOWLIST_AND_VALUES'
 Check ($standard.data.rules[0].Action -eq 'FutureAction') 'LEGACY_UNKNOWN_ENUM_RETAINED_WITHOUT_INTERPRETATION'
 Check (-not $standard.data.rules[0].Contains('Unexpected')) 'LEGACY_ALLOWLIST_EXCLUDES_UNKNOWN_FIELD'
 Check ($standard.data.portFilters[0].InstanceID -eq 'SYNTHETIC_FILTER') 'LEGACY_FILTER_ID_PRESERVED'
