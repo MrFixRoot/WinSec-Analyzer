@@ -76,9 +76,13 @@ try {
         # Interleave benign failures with all three updates of an existing manifest.
         $script:boundaryCase='complete'
         $script:boundaryInterruptedSave=$null
+        $script:boundaryBlockEvidence=$false
         $script:boundaryOriginalSave=(Get-Command Save-WinSecJson -CommandType Function).ScriptBlock
         function Save-WinSecJson {
             param($Path,$Value,[switch]$ExistingOnly)
+            if ($script:boundaryBlockEvidence -and [IO.Path]::GetFileName($Path) -ceq 'WindowsFirewall.json') {
+                throw [IO.IOException]::new('SYNTHETIC_EVIDENCE_WRITE_FAILED')
+            }
             $test=$script:boundaryInterruptedSave
             if ($null -ne $test -and $Path -ceq $test.Path) {
                 $test.Writes++
@@ -109,7 +113,7 @@ try {
             $failure=$null
             $script:boundaryCalls=0
             $script:boundaryInterruptedSave=$test
-            try { $null=Invoke-WinSecCollection -Collector WindowsFirewall -Session $session 6>$null }
+            try { $null=Invoke-WinSecCollection -Collector WindowsFirewall -Deep:$scenario.IoFailure -Session $session 6>$null }
             catch { $failure=$_.Exception.GetBaseException() }
             finally { $script:boundaryInterruptedSave=$null }
             if ($scenario.IoFailure) {
@@ -122,6 +126,9 @@ try {
             Check ((Get-WinSecHash $savedManifestPath) -ceq $test.ManifestHash) ('LAST_COMMITTED_MANIFEST_PRESERVED_'+$scenario.Name)
             Check ((Get-WinSecHash $prior) -ceq $priorHash) ('PRIOR_EVIDENCE_PRESERVED_'+$scenario.Name)
             $savedContext=Get-WinSecSnapshotManifest $savedManifestPath
+            if ($scenario.IoFailure) {
+                Check ($savedContext.Manifest.mode -ceq 'STANDARD' -and $session.Context.Manifest.mode -ceq 'STANDARD') 'FAILED_DEEP_PUBLICATION_PRESERVES_COMMITTED_STANDARD_MODE'
+            }
             $record=@($savedContext.Manifest.collectors | Where-Object {$_.id -ceq 'WindowsFirewall'})
             if ($scenario.Write -eq 1) {
                 Check ($script:boundaryCalls -eq 0 -and -not (Test-Path -LiteralPath $newFile) -and $record.Count -eq 0) 'START_FAILURE_PRECEDES_COLLECTOR_AND_EVIDENCE_WRITES'
@@ -141,6 +148,67 @@ try {
                 Check ($retryFailure -like $expectedFailure -and (Get-WinSecHash $newFile) -ceq $newHash) ('RETRY_REFUSES_TO_OVERWRITE_EVIDENCE_'+$scenario.Name)
             }
         }
+        foreach ($firstDeep in @($false,$true)) {
+            $firstMode=if ($firstDeep) {'DEEP'} else {'STANDARD'}
+            $nextMode=if ($firstDeep) {'STANDARD'} else {'DEEP'}
+            $session=New-WinSecSession -OutputRoot $temporary
+            $path=Invoke-WinSecCollection -Collector WindowsFirewall -Deep:$firstDeep -Session $session 6>$null
+            $context=Get-WinSecSnapshotManifest $path
+            $prior=Join-Path $context.Base 'SystemSecurity/WindowsFirewall.json'
+            $newFile=Join-Path $context.Base 'SystemSecurity/WindowsDefender.json'
+            $priorHash=Get-WinSecHash $prior
+            $script:boundaryCalls=0
+            $cached=Invoke-WinSecCollection -Collector WindowsFirewall -Deep:$firstDeep -Session $session 6>$null
+            Check ($cached -ceq $path -and $script:boundaryCalls -eq 0 -and (Get-WinSecHash $prior) -ceq $priorHash) ('SAME_MODE_CACHED_'+$firstMode)
+
+            # WindowsDefender precedes the cached WindowsFirewall in this domain.
+            $manifestHash=Get-WinSecHash $path
+            $failure=$null
+            try { $null=Invoke-WinSecCollection -Domain SystemSecurity -Deep:(-not $firstDeep) -Session $session 6>$null }
+            catch { $failure=$_.Exception.Message }
+            Check ($failure -like "Conflicto de modo para WindowsFirewall: guardado ${firstMode}, solicitado ${nextMode}.*" -and $script:boundaryCalls -eq 0 -and
+                (Get-WinSecHash $path) -ceq $manifestHash -and (Get-WinSecHash $prior) -ceq $priorHash -and
+                -not (Test-Path -LiteralPath $newFile)) ('MODE_CONFLICT_PREFLIGHT_PRESERVES_ENTIRE_BATCH_'+$firstMode)
+
+            $null=Invoke-WinSecCollection -Collector WindowsDefender -Deep:(-not $firstDeep) -Session $session 6>$null
+            $context=Get-WinSecSnapshotManifest $path
+            Check ($script:boundaryCalls -eq 1 -and $context.Manifest.mode -ceq 'MIXED' -and
+                $context.Manifest.collectors.Count -eq 2 -and (Get-WinSecHash $prior) -ceq $priorHash -and
+                (Get-WinSecEvidenceFile $context WindowsFirewall).mode -ceq $firstMode -and
+                (Get-WinSecEvidenceFile $context WindowsDefender).mode -ceq $nextMode) ('DISJOINT_COLLECTORS_CAN_COMMIT_MIXED_'+$firstMode)
+            $null=Invoke-WinSecCollection -Collector WindowsFirewall -Deep:$firstDeep -Session $session 6>$null
+            $null=Invoke-WinSecCollection -Collector WindowsDefender -Deep:(-not $firstDeep) -Session $session 6>$null
+            Check ($script:boundaryCalls -eq 1 -and (Get-WinSecHash $prior) -ceq $priorHash) ('MIXED_USES_EACH_COLLECTORS_MODE_'+$firstMode)
+
+            # A historical entry with unknown individual mode must never match MIXED.
+            $context=Get-WinSecSnapshotManifest $path
+            $originalJson=Get-Content -LiteralPath $prior -Raw -Encoding UTF8
+            foreach ($invalid in @('Missing','Array')) {
+                $older=$originalJson | ConvertFrom-Json
+                if ($invalid -eq 'Missing') { $older.PSObject.Properties.Remove('mode') }
+                else { $older.mode=@($firstMode) }
+                [void](Save-WinSecJson -Path $prior -Value $older -ExistingOnly)
+                $olderHash=Get-WinSecHash $prior
+                ($context.Manifest.collectors | Where-Object {$_.id -ceq 'WindowsFirewall'}).sha256=$olderHash
+                [void](Save-WinSecJson -Path $path -Value $context.Manifest -ExistingOnly)
+                $manifestHash=Get-WinSecHash $path
+                $failure=$null
+                try { $null=Invoke-WinSecCollection -Collector WindowsFirewall -Deep:$firstDeep -Session $session 6>$null }
+                catch { $failure=$_.Exception.Message }
+                Check ($failure -like 'No se puede confirmar el modo individual guardado para WindowsFirewall.*' -and $script:boundaryCalls -eq 1 -and
+                    (Get-WinSecHash $path) -ceq $manifestHash -and (Get-WinSecHash $prior) -ceq $olderHash) ('UNKNOWN_INDIVIDUAL_MODE_REFUSES_REUSE_'+$firstMode+'_'+$invalid)
+            }
+        }
+        $session=New-WinSecSession -OutputRoot $temporary
+        $script:boundaryBlockEvidence=$true
+        try { $path=Invoke-WinSecCollection -Collector WindowsFirewall -Session $session 3>$null 6>$null }
+        finally { $script:boundaryBlockEvidence=$false }
+        $context=Get-WinSecSnapshotManifest $path
+        Check ($context.Manifest.mode -ceq 'STANDARD' -and $context.Manifest.collectors[0].status -ceq 'ERROR' -and
+            $null -eq $context.Manifest.collectors[0].path) 'FAILED_FIRST_SAVE_DOES_NOT_PUBLISH_EVIDENCE'
+        $null=Invoke-WinSecCollection -Collector WindowsDefender -Deep -Session $session 6>$null
+        $context=Get-WinSecSnapshotManifest $path
+        Check ($context.Manifest.mode -ceq 'DEEP' -and (Get-WinSecEvidenceFile $context WindowsDefender).mode -ceq 'DEEP') 'FIRST_PUBLISHED_EVIDENCE_DETERMINES_MODE'
         $script:boundaryElevated=$false;$script:boundaryCalls=0
         $before=@(Get-ChildItem $temporary -Filter '*.json' -File -Recurse).Count
         $failure=$null;try {$null=Invoke-WinSecCollection -OutputRoot $temporary 6>$null} catch {$failure=$_}

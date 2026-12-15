@@ -47,6 +47,9 @@ function Invoke-WinSecCollectionUnderDeviceLock {
         }
     }
     $manifest=$context.Manifest
+    $requestedMode=if ($Deep) {'DEEP'} else {'STANDARD'}
+    # Validate the whole selection before changing the manifest or invoking any collector.
+    $cachedStates=Get-WinSecCachedCollectionStates -Context $context -Entries $entries -RequestedMode $requestedMode
     $contextWarnings=@(@(Get-WinSecOptionalField $manifest 'warnings')+@(Get-WinSecOptionalField $os 'Warnings') | Where-Object {-not [string]::IsNullOrWhiteSpace([string]$_)} | Select-Object -Unique)
     if ($manifest -is [System.Collections.IDictionary]) { $manifest['warnings']=$contextWarnings }
     else { $manifest | Add-Member -NotePropertyName warnings -NotePropertyValue $contextWarnings -Force }
@@ -58,18 +61,12 @@ function Invoke-WinSecCollectionUnderDeviceLock {
             if ($null -eq $Session) {
                 Write-Progress -Activity 'WinSec: recopilando configuraciones Windows 11' -Status $agent.id -PercentComplete ([int](100*$index/$entries.Count))
             }
-            $previous=@($manifest.collectors | Where-Object { $_.id -eq $agent.id })
-            if ($previous.Count -gt 0 -and $previous[0].path) {
-                if (-not $previous[0].sha256 -or $null -eq (Get-WinSecEvidenceFile -Context $context -CollectorId $agent.id)) {
-                    throw ('Evidencia guardada incompleta: '+$agent.id+'. Abre una nueva sesion; no se sobrescribira.')
-                }
-                Write-WinSecCollectionState -Text ('  [{0}/{1}] Cached: {2} | {3}' -f $index,$entries.Count,$agent.id,$previous[0].status) -Color DarkGray -Session $Session
+            if ($cachedStates.ContainsKey($agent.id)) {
+                Write-WinSecCollectionState -Text ('  [{0}/{1}] Cached: {2} | {3}' -f $index,$entries.Count,$agent.id,$cachedStates[$agent.id]) -Color DarkGray -Session $Session
                 continue
             }
             $manifest.status='RUNNING'
             $manifest.finishedAtUtc=$null
-            if ($Deep -and $manifest.mode -eq 'STANDARD') { $manifest.mode='MIXED' }
-            if (-not $Deep -and $manifest.mode -eq 'DEEP') { $manifest.mode='MIXED' }
             # Session creation already saved this manifest. An update cannot recreate it.
             [void](Save-WinSecJson -Path $context.Path -Value $manifest -ExistingOnly)
             Write-WinSecCollectionState -Text ('  [{0}/{1}] Scanning {2}...' -f $index,$entries.Count,(ConvertTo-WinSecControlName $agent.id)) -Session $Session
@@ -84,7 +81,7 @@ function Invoke-WinSecCollectionUnderDeviceLock {
             }
             $evidence=[ordered]@{
                 schemaVersion='1'; runId=$manifest.runId; collector=$agent.id; domain=$agent.domain; description=$agent.description
-                collectedAtUtc=(Get-Date).ToUniversalTime().ToString('o'); mode=$(if ($Deep) {'DEEP'} else {'STANDARD'})
+                collectedAtUtc=(Get-Date).ToUniversalTime().ToString('o'); mode=$requestedMode
                 status=$payload.status; sources=@($payload.sources); data=$payload.data
                 warnings=@($payload.warnings); redactedFields=@('passwords','tokens','bitlockerRecoveryKeys','privateKeys')
             }
@@ -103,12 +100,22 @@ function Invoke-WinSecCollectionUnderDeviceLock {
                 Write-Warning ('No se pudo guardar '+$agent.id+': '+$_.Exception.Message)
             }
             $priorRecords=$manifest.collectors
+            $priorMode=Get-WinSecContractField $manifest 'mode'
+            $modeChanged=$false
+            if ($relative -and $sha -and $priorMode -is [string] -and
+                $priorMode -cin @('STANDARD','DEEP','MIXED') -and $priorMode -cne $requestedMode) {
+                $priorEvidence=$priorRecords | Where-Object {$_.path -and $_.sha256} | Select-Object -First 1
+                $publishedMode=if ($null -ne $priorEvidence) {'MIXED'} else {$requestedMode}
+                $modeChanged=$publishedMode -cne $priorMode
+                $manifest.mode=$publishedMode
+            }
             $manifest.collectors=@($priorRecords | Where-Object { $_.id -ne $agent.id })+
                 @([ordered]@{ id=$agent.id; domain=$agent.domain; status=$status; path=$relative; sha256=$sha; collectedAtUtc=$evidence.collectedAtUtc })
             try { [void](Save-WinSecJson -Path $context.Path -Value $manifest -ExistingOnly) }
             catch {
                 # The evidence file may already exist, but the session must not claim it was indexed.
                 $manifest.collectors=$priorRecords
+                if ($modeChanged) { $manifest.mode=$priorMode }
                 throw
             }
         }
@@ -128,6 +135,33 @@ function Invoke-WinSecCollectionUnderDeviceLock {
             Add-WinSecNotification -Session $Session -Message ('Evidence created: '+$createdFiles+' file(s)')
         }
     }
+}
+
+function Get-WinSecCachedCollectionStates {
+    param($Context,$Entries,[string]$RequestedMode)
+    $states=@{}
+    $nextScan='Abre una nueva sesion o ejecuta un escaneo independiente; no se sobrescribira.'
+    foreach ($agent in $Entries) {
+        $previous=$Context.Manifest.collectors | Where-Object {$_.id -eq $agent.id} | Select-Object -First 1
+        if ($null -eq $previous -or -not $previous.path) { continue }
+        if (-not $previous.sha256) {
+            throw ('Evidencia guardada incompleta: '+$agent.id+'. '+$nextScan)
+        }
+        $saved=Get-WinSecEvidenceFile -Context $Context -CollectorId $agent.id
+        if ($null -eq $saved) {
+            throw ('Evidencia guardada incompleta: '+$agent.id+'. '+$nextScan)
+        }
+        $savedMode=Get-WinSecContractField $saved 'mode'
+        if ((Get-WinSecContractNames $saved) -contains 'viewOf' -or
+            $savedMode -isnot [string] -or $savedMode -cnotin @('STANDARD','DEEP')) {
+            throw ('No se puede confirmar el modo individual guardado para '+$agent.id+'. '+$nextScan)
+        }
+        if ($savedMode -cne $RequestedMode) {
+            throw ('Conflicto de modo para {0}: guardado {1}, solicitado {2}. {3}' -f $agent.id,$savedMode,$RequestedMode,$nextScan)
+        }
+        $states[$agent.id]=$previous.status
+    }
+    return $states
 }
 
 function Write-WinSecCollectionState {

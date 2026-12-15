@@ -31,8 +31,9 @@ volver a ejecutar consultas al equipo.
 - Ejecucion exclusivamente como administrador elevado, incluido el analisis
   de capturas y los comandos publicos. Un fallo de fuente debe registrarse, no
   interpretarse como PASS ni como configuracion deshabilitada.
-- Modo de recoleccion `STANDARD`; `-Deep` esta expuesto, pero la diferenciacion
-  completa por volumen/tipo de fuente sigue en desarrollo.
+- La recoleccion usa `STANDARD` de forma predeterminada. `-Deep` agrega a
+  `WindowsFirewall` los tipos de interfaz del `ActiveStore` local. Los otros
+  collectors consultan las mismas fuentes en ambos modos.
 
 ## Por que separar Scan y Analyze
 
@@ -240,9 +241,21 @@ Pulsa **F1** para la ayuda del contexto. No hay opciones principales 7, 8, 9 ni 
 El primer escaneo crea
 `device/Windows11_<Edition>_<Build>/<Host>/<UTC>_<runId>/`.
 Las demas secciones agregan evidencia al **mismo runId y manifest**.
-Cada collector conserva su JSON individual. Repetir un collector verifica
-su hash y reutiliza lo guardado, sin consultarlo otra vez ni sobrescribirlo.
-Esto incluye intentos parciales o fallidos que quedaron guardados.
+Cada collector conserva su JSON individual. Repetir un collector en el mismo
+modo verifica su SHA-256 y reutiliza ese archivo, incluidos los intentos
+parciales o fallidos que quedaron guardados. Si un collector seleccionado tiene
+otro modo o su modo individual no se puede confirmar, el comando requiere
+otra sesion o un escaneo independiente. Un collector nuevo puede agregarse en
+otro modo. El manifiesto registra `MIXED` cuando hay evidencia guardada de
+ambos modos en la captura.
+
+Para una captura independiente con `-Deep`, ejecuta
+`./run.ps1 -s windowsFirewall -Deep -NonInteractive`. El bloque adicional
+conserva `InstanceID` e `InterfaceType` de hasta 2048 filas. El plazo de cinco
+segundos se comprueba durante la enumeracion. Los avisos distinguen el
+truncamiento, la fuente no disponible y los errores de consulta.
+[Microsoft Learn](https://learn.microsoft.com/en-us/powershell/module/netsecurity/get-netfirewallinterfacetypefilter?view=windowsserver2025-ps)
+
 Las advertencias de contexto marcan la captura `PARTIAL`; las advertencias
 de un collector marcan su evidencia `PARTIAL`, conservando los estados
 `ERROR` y `NOT_APPLICABLE` cuando corresponda. Si cambia un dato conocido
