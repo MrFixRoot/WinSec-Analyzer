@@ -210,6 +210,7 @@ try {
             [CmdletBinding()]param([string]$PolicyStore)
             if ($PolicyStore -cne 'ActiveStore') { throw 'Unexpected firewall port policy store.' }
             if ($script:portQueryDenied) { Write-Error -Category PermissionDenied -Message 'SYNTHETIC_PRIVATE_FIREWALL_QUERY'; return }
+            if ($script:portFixtureClean) { Get-SyntheticFirewallRecord $PolicyStore; return }
             $unreadable=[pscustomobject]@{InstanceID='SYNTHETIC_A';Protocol='TCP';LocalPort=@('443');RemotePort=@('Any')}
             $unreadable | Add-Member -MemberType ScriptProperty -Name DynamicTarget -Value { throw 'SYNTHETIC_PRIVATE_FIREWALL_GETTER' }
             $unreadable
@@ -218,6 +219,7 @@ try {
             [pscustomobject]@{InstanceID='SYNTHETIC_D';Protocol='TCP'}
         }
         $script:portQueryDenied=$false
+        $script:portFixtureClean=$false
         $firewall=Get-WinSecWindowsFirewallEvidence
         $ports=$firewall.data.portFilters
         Check ($firewall.status -ceq 'PARTIAL' -and $firewall.warnings.Count -eq 1 -and $firewall.warnings[0] -match 'DynamicTarget.*1') 'FIREWALL_DYNAMIC_TARGET_WARNING_AND_PARTIAL'
@@ -230,8 +232,96 @@ try {
         Check ($firewall.status -ceq 'PARTIAL' -and -not $firewall.data.Contains('portFilters') -and
             $firewall.data.Count -eq 5 -and $firewall.warnings[0] -ceq 'Get-NetFirewallPortFilter: PermissionDenied') 'FIREWALL_PORT_QUERY_FAILURE_PRESERVES_OTHER_SOURCES'
         Check-Redaction $firewall 'FIREWALL_PORT_QUERY_DETAIL_OMITTED'
+        $script:portQueryDenied=$false
+        $script:portFixtureClean=$true
+        $script:interfaceMode='Success'
+        $script:interfaceProbes=0
+        $script:interfaceQueries=0
+        $script:interfaceRows=0
+        function Test-WinSecCommand {
+            param([string]$Name)
+            if ($Name -cne 'Get-NetFirewallInterfaceTypeFilter') { throw 'Unexpected provider availability probe.' }
+            $script:interfaceProbes++
+            return ($script:interfaceMode -ne 'Unavailable')
+        }
+        function New-Object {
+            param([string]$TypeName,[object[]]$ArgumentList)
+            if ($TypeName -cne 'System.Diagnostics.Stopwatch') { Microsoft.PowerShell.Utility\New-Object @PSBoundParameters; return }
+            $clock=[pscustomobject]@{}
+            $clock | Add-Member -MemberType ScriptMethod -Name Start -Value { $script:interfaceElapsed=0 }
+            $clock | Add-Member -MemberType ScriptProperty -Name ElapsedMilliseconds -Value { $script:interfaceElapsed }
+            return $clock
+        }
+        function Get-NetFirewallInterfaceTypeFilter {
+            [CmdletBinding()]param([string]$PolicyStore)
+            if ($PolicyStore -cne 'ActiveStore') { throw 'Unexpected firewall interface policy store.' }
+            $script:interfaceQueries++
+            if ($script:interfaceMode -eq 'Denied') {
+                Write-Error -Category PermissionDenied -Message 'SYNTHETIC_PRIVATE_INTERFACE_QUERY'
+                return
+            }
+            if ($script:interfaceMode -eq 'Empty') { return }
+            if ($script:interfaceMode -eq 'Incomplete') {
+                $record=[pscustomobject]@{InstanceID='SYNTHETIC_UNREADABLE'}
+                $record | Add-Member -MemberType ScriptProperty -Name InterfaceType -Value { throw 'SYNTHETIC_PRIVATE_INTERFACE_GETTER' }
+                $record
+            }
+            $limit=switch ($script:interfaceMode) {'AtLimit' {2048};'Truncated' {2050};'Timeout' {3};default {1}}
+            for ($i=1; $i -le $limit; $i++) {
+                if ($script:interfaceMode -eq 'Timeout' -and $i -eq 2) { $script:interfaceElapsed=5001 }
+                $script:interfaceRows++
+                [pscustomobject]@{InstanceID=('SYNTHETIC_'+$i);InterfaceType='Any';Program='SYNTHETIC_PRIVATE_INTERFACE_FIELD'}
+            }
+            if ($script:interfaceMode -eq 'Interrupted') {
+                Write-Error -Category PermissionDenied -Message 'SYNTHETIC_PRIVATE_INTERFACE_QUERY'
+            }
+        }
+        $standard=Get-WinSecWindowsFirewallEvidence
+        Check ($standard.status -ceq 'COMPLETED' -and $standard.data.Count -eq 6 -and $standard.sources.Count -eq 6 -and
+            -not $standard.data.Contains('interfaceTypeFilters') -and $script:interfaceProbes -eq 0 -and $script:interfaceQueries -eq 0) 'FIREWALL_STANDARD_DOES_NOT_PROBE_DEEP_SOURCE'
+        $deep=Get-WinSecWindowsFirewallEvidence -Deep
+        Check ($deep.status -ceq 'COMPLETED' -and $deep.sources -ccontains 'Get-NetFirewallInterfaceTypeFilter' -and
+            $script:interfaceProbes -eq 1 -and $script:interfaceQueries -eq 1 -and $deep.data.Count -eq 7 -and
+            $deep.data.interfaceTypeFilters -is [array] -and $deep.data.interfaceTypeFilters.Count -eq 1 -and
+            ($deep.data.interfaceTypeFilters[0].Keys -join '|') -ceq 'InstanceID|InterfaceType') 'FIREWALL_DEEP_ADDS_ONE_ALLOWLISTED_SOURCE'
+        Check-Redaction $deep 'FIREWALL_DEEP_OMITS_UNRELATED_FIELDS'
+
+        $script:interfaceMode='Empty'
+        $deep=Get-WinSecWindowsFirewallEvidence -Deep
+        Check ($deep.status -ceq 'COMPLETED' -and $deep.data.interfaceTypeFilters -is [array] -and
+            $deep.data.interfaceTypeFilters.Count -eq 0) 'FIREWALL_DEEP_VALID_EMPTY_COLLECTION'
+        $script:interfaceMode='Unavailable'
+        $queries=$script:interfaceQueries
+        $deep=Get-WinSecWindowsFirewallEvidence -Deep
+        Check ($deep.status -ceq 'PARTIAL' -and $deep.warnings -ccontains 'Get-NetFirewallInterfaceTypeFilter: UNAVAILABLE' -and
+            -not $deep.data.Contains('interfaceTypeFilters') -and $deep.data.Count -eq 6 -and
+            $script:interfaceQueries -eq $queries) 'FIREWALL_DEEP_UNAVAILABLE_IS_NOT_EMPTY'
+        foreach ($case in @(@('Denied','QUERY_FAILED',0),@('Interrupted','QUERY_FAILED',1),@('Incomplete','INCOMPLETE_ROWS',1))) {
+            $script:interfaceMode=$case[0]
+            $deep=Get-WinSecWindowsFirewallEvidence -Deep
+            Check ($deep.status -ceq 'PARTIAL' -and $deep.warnings.Count -eq 1 -and
+                $deep.warnings[0] -ceq ('Get-NetFirewallInterfaceTypeFilter: '+$case[1]) -and
+                $deep.data.Contains('portFilters') -and $deep.data.Contains('rules') -and
+                $(if ($case[2]) { $deep.data.interfaceTypeFilters.Count -eq $case[2] } else { -not $deep.data.Contains('interfaceTypeFilters') })) ('FIREWALL_DEEP_FAILURE_PRESERVES_VALID_ROWS_'+$case[0])
+            Check-Redaction $deep ('FIREWALL_DEEP_SAFE_WARNING_'+$case[0])
+        }
+        $script:interfaceMode='AtLimit'
+        $deep=Get-WinSecWindowsFirewallEvidence -Deep
+        Check ($deep.status -ceq 'COMPLETED' -and $deep.data.interfaceTypeFilters.Count -eq 2048) 'FIREWALL_DEEP_EXACT_LIMIT_IS_COMPLETE'
+        $script:interfaceMode='Truncated'
+        $script:interfaceRows=0
+        $deep=Get-WinSecWindowsFirewallEvidence -Deep
+        Check ($deep.status -ceq 'PARTIAL' -and $deep.data.interfaceTypeFilters.Count -eq 2048 -and
+            $deep.warnings -ccontains 'Get-NetFirewallInterfaceTypeFilter: ROW_LIMIT' -and
+            $script:interfaceRows -eq 2049) 'FIREWALL_DEEP_BOUNDS_ROWS_AND_STOPS_UPSTREAM'
+        $script:interfaceMode='Timeout'
+        $script:interfaceRows=0
+        $deep=Get-WinSecWindowsFirewallEvidence -Deep
+        Check ($deep.status -ceq 'PARTIAL' -and $deep.data.interfaceTypeFilters.Count -eq 1 -and
+            $deep.warnings -ccontains 'Get-NetFirewallInterfaceTypeFilter: TIME_LIMIT' -and
+            $script:interfaceRows -eq 2) 'FIREWALL_DEEP_COOPERATIVE_TIME_LIMIT_PRESERVES_PREFIX'
         @{checks=$checks.Count;cases=@($checks.ToArray());runtime=$PSVersionTable.PSVersion.ToString();bits=([IntPtr]::Size*8);
-            nativeQueries=$false;actualCollectorBodiesExecuted=9;syntheticSources=24;writerEnabled=$false}
+            nativeQueries=$false;actualCollectorBodiesExecuted=9;syntheticSources=25;writerEnabled=$false}
     }
     if ($Report) {[IO.File]::WriteAllText($Report,(ConvertTo-Json $result -Depth 6))}
     Write-Output ('PASS: '+$result.checks+' shared property reading checks; '+$result.runtime)

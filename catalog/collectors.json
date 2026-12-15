@@ -43,7 +43,7 @@
         "Network port/address filters",
         "Application/service filters"
       ],
-      "deepNote": "Las reglas y los filtros pueden ser numerosos; se mantienen sin truncamiento silencioso."
+      "deepNote": "DEEP consulta tipos de interfaz del ActiveStore. Registra recortes por limite de 2048 filas o plazo cooperativo de 5 segundos, comprobado durante y al acabar la consulta."
     },
     {
       "id": "BitLocker",
