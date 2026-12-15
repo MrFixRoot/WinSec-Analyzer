@@ -195,8 +195,43 @@ try {
         $script:failurePath=$null;$script:securityModes.DeviceGuard='unavailable'
         $guard=Get-WinSecCredentialGuardEvidence
         Check ($guard.status -ceq 'PARTIAL' -and -not $guard.data.Contains('deviceGuard') -and $guard.data.Contains('policy') -and $guard.data.Contains('lsaCfg')) 'CREDENTIAL_GUARD_REGISTRY_SURVIVES_CIM_UNAVAILABLE'
+
+        function Get-SyntheticFirewallRecord {
+            param([string]$PolicyStore)
+            if ($PolicyStore -cne 'ActiveStore') { throw 'Unexpected firewall policy store.' }
+            [pscustomobject]@{Name='SYNTHETIC';InstanceID='SYNTHETIC';Unexpected='SYNTHETIC_PRIVATE_FIREWALL_PROPERTY'}
+        }
+        function Get-NetFirewallProfile {[CmdletBinding()]param([string]$PolicyStore) Get-SyntheticFirewallRecord $PolicyStore}
+        function Get-NetFirewallRule {[CmdletBinding()]param([string]$PolicyStore) Get-SyntheticFirewallRecord $PolicyStore}
+        function Get-NetFirewallAddressFilter {[CmdletBinding()]param([string]$PolicyStore) Get-SyntheticFirewallRecord $PolicyStore}
+        function Get-NetFirewallApplicationFilter {[CmdletBinding()]param([string]$PolicyStore) Get-SyntheticFirewallRecord $PolicyStore}
+        function Get-NetFirewallServiceFilter {[CmdletBinding()]param([string]$PolicyStore) Get-SyntheticFirewallRecord $PolicyStore}
+        function Get-NetFirewallPortFilter {
+            [CmdletBinding()]param([string]$PolicyStore)
+            if ($PolicyStore -cne 'ActiveStore') { throw 'Unexpected firewall port policy store.' }
+            if ($script:portQueryDenied) { Write-Error -Category PermissionDenied -Message 'SYNTHETIC_PRIVATE_FIREWALL_QUERY'; return }
+            $unreadable=[pscustomobject]@{InstanceID='SYNTHETIC_A';Protocol='TCP';LocalPort=@('443');RemotePort=@('Any')}
+            $unreadable | Add-Member -MemberType ScriptProperty -Name DynamicTarget -Value { throw 'SYNTHETIC_PRIVATE_FIREWALL_GETTER' }
+            $unreadable
+            [pscustomobject]@{InstanceID='SYNTHETIC_B';Protocol='UDP';DynamicTarget=$null}
+            [pscustomobject]@{InstanceID='SYNTHETIC_C';Protocol='TCP';DynamicTarget='SYNTHETIC_TARGET'}
+            [pscustomobject]@{InstanceID='SYNTHETIC_D';Protocol='TCP'}
+        }
+        $script:portQueryDenied=$false
+        $firewall=Get-WinSecWindowsFirewallEvidence
+        $ports=$firewall.data.portFilters
+        Check ($firewall.status -ceq 'PARTIAL' -and $firewall.warnings.Count -eq 1 -and $firewall.warnings[0] -match 'DynamicTarget.*1') 'FIREWALL_DYNAMIC_TARGET_WARNING_AND_PARTIAL'
+        Check ($ports.Count -eq 4 -and $ports[0].LocalPort[0] -ceq '443' -and -not $ports[0].Contains('DynamicTarget')) 'FIREWALL_PORT_ROWS_SURVIVE_UNREADABLE_DYNAMIC_TARGET'
+        Check ($ports[1].Contains('DynamicTarget') -and $null -eq $ports[1].DynamicTarget -and $ports[2].DynamicTarget -ceq 'SYNTHETIC_TARGET' -and
+            -not $ports[3].Contains('DynamicTarget')) 'FIREWALL_PORT_FILTER_PRESERVES_NULL_VALUE_AND_ABSENCE'
+        Check-Redaction $firewall 'FIREWALL_PORT_GETTER_AND_UNLISTED_VALUES_OMITTED'
+        $script:portQueryDenied=$true
+        $firewall=Get-WinSecWindowsFirewallEvidence
+        Check ($firewall.status -ceq 'PARTIAL' -and -not $firewall.data.Contains('portFilters') -and
+            $firewall.data.Count -eq 5 -and $firewall.warnings[0] -ceq 'Get-NetFirewallPortFilter: PermissionDenied') 'FIREWALL_PORT_QUERY_FAILURE_PRESERVES_OTHER_SOURCES'
+        Check-Redaction $firewall 'FIREWALL_PORT_QUERY_DETAIL_OMITTED'
         @{checks=$checks.Count;cases=@($checks.ToArray());runtime=$PSVersionTable.PSVersion.ToString();bits=([IntPtr]::Size*8);
-            nativeQueries=$false;actualCollectorBodiesExecuted=8;syntheticSources=18;writerEnabled=$false}
+            nativeQueries=$false;actualCollectorBodiesExecuted=9;syntheticSources=24;writerEnabled=$false}
     }
     if ($Report) {[IO.File]::WriteAllText($Report,(ConvertTo-Json $result -Depth 6))}
     Write-Output ('PASS: '+$result.checks+' shared property reading checks; '+$result.runtime)
