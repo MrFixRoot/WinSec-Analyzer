@@ -23,13 +23,14 @@ $tokens=$null;$parseErrors=$null
 $collectorAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'src/collectors/SystemSecurity/WindowsFirewall.ps1'),[ref]$tokens,[ref]$parseErrors)
 Check ($parseErrors.Count -eq 0) 'LEGACY_COLLECTOR_PARSED_NEVER_INVOKED'
 $sourceFields=@{}
+$directAssignments=@{'$data.profiles'='fwProfiles';'$data.rules'='fwRules';'$data.portFilters'='fwPorts'}
 foreach ($assignment in $collectorAst.FindAll({param($node) $node -is [Management.Automation.Language.AssignmentStatementAst]},$true)) {
-    if ($assignment.Left.Extent.Text -in @('$data.profiles','$data.rules')) {
-        $selection=$assignment.Right.Find({param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Select-WinSecProperties'},$true)
-        $sourceFields[$(if ($assignment.Left.Extent.Text -ceq '$data.profiles') {'fwProfiles'} else {'fwRules'})]=@($selection.CommandElements[-1].SafeGetValue())
-    }
+    $source=$directAssignments[$assignment.Left.Extent.Text]
+    if (-not $source) { continue }
+    $selections=$assignment.Right.FindAll({param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Select-WinSecProperties'},$true)
+    $sourceFields[$source]=@(foreach ($selection in $selections) { $selection.CommandElements[-1].SafeGetValue() })
 }
-$filterSources=@{portFilters='fwPorts';addressFilters='fwAddresses';applicationFilters='fwApplication';serviceFilters='fwService'}
+$filterSources=@{addressFilters='fwAddresses';applicationFilters='fwApplication';serviceFilters='fwService'}
 foreach ($literal in $collectorAst.FindAll({param($node) $node -is [Management.Automation.Language.HashtableAst]},$true)) {
     $members=@{}
     foreach ($pair in $literal.KeyValuePairs) {try {$members[$pair.Item1.SafeGetValue()]=$pair.Item2.SafeGetValue()} catch {}}
