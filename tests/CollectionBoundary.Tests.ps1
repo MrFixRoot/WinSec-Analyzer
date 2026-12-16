@@ -31,6 +31,15 @@ try {
                 'payload-warning' {$warnings=@('SYNTHETIC_SOURCE_WARNING')}
                 'stream-warning' {Write-Warning 'SYNTHETIC_STREAM_WARNING'}
                 'warning-then-throw' {Write-Warning 'SYNTHETIC_BEFORE_FAILURE';throw 'SYNTHETIC_ACCESS_DENIED'}
+                'compat-notice' {Write-Warning 'Dism uses WinPSCompatSession. See Import-Module -SkipEditionCheck.'}
+                'compat-provider-warning' {
+                    Write-Warning 'Dism uses WinPSCompatSession. See Import-Module -SkipEditionCheck.'
+                    Write-Warning 'Dism: SYNTHETIC_PROVIDER_WARNING'
+                }
+                'compat-provider-error' {
+                    Write-Warning 'Dism uses WinPSCompatSession. See Import-Module -SkipEditionCheck.'
+                    throw 'Dism: SYNTHETIC_PROVIDER_FAILURE'
+                }
                 'not-applicable' {$status='NOT_APPLICABLE';$warnings=@('SYNTHETIC_SOURCE_UNAVAILABLE')}
                 'terminal-error' {$status='ERROR';$warnings=@('SYNTHETIC_SOURCE_ERROR')}
                 'empty-result' {return}
@@ -71,6 +80,28 @@ try {
                     Check ($evidence.data.deep -eq $deep -and $evidence.data.unknown -ceq 'SYNTHETIC_FUTURE_VALUE') ('MODE_ARGUMENT_AND_UNKNOWN_'+$case+'_'+$entry.id)
                 }
                 [void]$rows.Add(@{collector=$entry.id;case=$case;expectedStatus=$expected;passed=$true})
+            }
+        }
+        $compatCases=@(
+            @{Id='SMB'; Case='compat-notice'; ProviderText=$null}
+            @{Id='WindowsFeatures'; Case='compat-provider-warning'; ProviderText='SYNTHETIC_PROVIDER_WARNING'}
+            @{Id='SMB'; Case='compat-provider-error'; ProviderText='SYNTHETIC_PROVIDER_FAILURE'}
+            @{Id='WinRM'; Case='compat-notice'; ProviderText=$null}
+        )
+        foreach ($scenario in $compatCases) {
+            $script:boundaryCase=$scenario.Case
+            $path=Invoke-WinSecCollection -Collector $scenario.Id -OutputRoot $temporary 3>$null 6>$null
+            $context=Get-WinSecSnapshotManifest $path
+            $evidence=Get-WinSecEvidenceFile $context $scenario.Id
+            $suppressed=$PSVersionTable.PSEdition -eq 'Core' -and $scenario.Id -in @('SMB','WindowsFeatures')
+            $expected=if ($scenario.Case -eq 'compat-provider-error') {'ERROR'}
+                elseif ($suppressed -and -not $scenario.ProviderText) {'COMPLETED'}
+                else {'PARTIAL'}
+            $label=$scenario.Id+'_'+$scenario.Case
+            Check ($evidence.status -ceq $expected) ('COMPAT_NOTICE_STATUS_'+$label)
+            Check (([bool](@($evidence.warnings) -match 'WinPSCompatSession')) -ne $suppressed) ('COMPAT_NOTICE_SCOPE_'+$label)
+            if ($scenario.ProviderText) {
+                Check (($evidence.warnings -join ' ').Contains($scenario.ProviderText)) ('COMPAT_PROVIDER_DIAGNOSTIC_PRESERVED_'+$label)
             }
         }
         # Interleave benign failures with all three updates of an existing manifest.

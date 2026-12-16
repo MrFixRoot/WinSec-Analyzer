@@ -12,7 +12,7 @@
         $data.client=Select-WinSecProperties $cli @('EnableSecuritySignature','RequireSecuritySignature','EnableInsecureGuestLogons','EnableSMBQUIC','EnableLargeMtu','EnableMultiChannel','EnableBandwidthThrottling','ConnectionCountPerRssNetworkInterface')
     } catch { $warnings.Add('SMB Client: '+$_.CategoryInfo.Category) }
     try {
-        $feat=Get-WindowsOptionalFeature -Online -FeatureName 'SMB1Protocol' -ErrorAction Stop
+        $feat=Get-WinSecWindowsOptionalFeature -FeatureName 'SMB1Protocol' -ErrorAction Stop
         $data.smb1Feature=Select-WinSecProperties $feat @('FeatureName','State','RestartRequired')
     } catch { $warnings.Add('SMB1 feature: '+$_.CategoryInfo.Category) }
     $state=if ($data.Count -eq 0) { 'ERROR' } else { 'COMPLETED' }

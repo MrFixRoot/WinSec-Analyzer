@@ -9,6 +9,8 @@ try {
         $script:ws008Failure=@()
         $script:ws008Empty=@()
         $script:ws008AbsentKey=$null
+        $script:ws023DismImports=0
+        $script:ws023DismImportDenied=$false
         $blockedListenerWarning='WinRM listeners: service is not confirmed running'
 
         function Confirm-NetworkFixture {
@@ -63,9 +65,24 @@ try {
         }
         function Get-SmbServerConfiguration {[CmdletBinding()]param() Get-NetworkFixtureRecord SmbServer}
         function Get-SmbClientConfiguration {[CmdletBinding()]param() Get-NetworkFixtureRecord SmbClient}
+        function Import-Module {
+            [CmdletBinding()]param([string]$Name,[switch]$UseWindowsPowerShell,[string]$Prefix)
+            if ($PSVersionTable.PSEdition -ne 'Core' -or $Name -cne 'Dism' -or -not $UseWindowsPowerShell -or
+                $Prefix -cne 'WinSecCompat' -or $PSBoundParameters['WarningAction'] -ne 'SilentlyContinue' -or
+                $PSBoundParameters['ErrorAction'] -ne 'Stop') { throw 'Unexpected DISM compatibility import' }
+            $script:ws023DismImports++
+            if ($script:ws023DismImportDenied) { Write-Error -Category PermissionDenied -Message 'SYNTHETIC_PRIVATE_DISM_IMPORT' }
+        }
         function Get-WindowsOptionalFeature {
             [CmdletBinding()]param([switch]$Online,[string]$FeatureName)
-            if (-not $Online -or $FeatureName -cne 'SMB1Protocol') { throw 'Unexpected optional feature scope' }
+            if ($PSVersionTable.PSEdition -ne 'Desktop' -or -not $Online -or $FeatureName -cne 'SMB1Protocol' -or
+                $PSBoundParameters['ErrorAction'] -ne 'Stop') { throw 'Unexpected direct optional feature query' }
+            Get-NetworkFixtureRecord SmbFeature
+        }
+        function Get-WinSecCompatWindowsOptionalFeature {
+            [CmdletBinding()]param([switch]$Online,[string]$FeatureName)
+            if ($PSVersionTable.PSEdition -ne 'Core' -or -not $Online -or $FeatureName -cne 'SMB1Protocol' -or
+                $PSBoundParameters['ErrorAction'] -ne 'Stop') { throw 'Unexpected compatibility optional feature query' }
             Get-NetworkFixtureRecord SmbFeature
         }
         function Get-Service {
@@ -110,7 +127,7 @@ try {
             DNSAndProxy=@{Data=@('dnsServers','dnsClients','proxy','proxyPolicy');Calls=@('DnsServer','DnsClient','ProxyUser','ProxyPolicy')}
         }
         $expectedCommands=@(
-            'Get-SmbServerConfiguration','Get-SmbClientConfiguration','Get-WindowsOptionalFeature','Get-Service',
+            'Get-SmbServerConfiguration','Get-SmbClientConfiguration','Get-WinSecWindowsOptionalFeature','Get-Service',
             'Get-ChildItem','Get-NetTCPConnection','Get-NetUDPEndpoint','Get-NetAdapter','Get-NetConnectionProfile',
             'Get-NetIPAddress','Get-NetRoute','Get-DnsClientServerAddress','Get-DnsClient',
             'Get-WinSecRegistryValues','Select-WinSecProperties','ForEach-Object','New-Object','New-WinSecPayload'
@@ -173,6 +190,19 @@ try {
         Confirm-NetworkFixture (-not $successful.SMB.data.server.EnableSMB1Protocol -and
             $successful.SMB.data.client.RequireSecuritySignature -and
             $successful.SMB.data.smb1Feature.FeatureName -ceq 'SMB1Protocol') 'SMB_DISTINCT_SERVER_CLIENT_AND_FEATURE'
+        if ($PSVersionTable.PSEdition -eq 'Core') {
+            Confirm-NetworkFixture ($script:ws023DismImports -gt 0) 'SMB_CORE_IMPORTS_DISM_COMPATIBILITY'
+            $script:ws023DismImportDenied=$true
+            $script:ws008Calls.Clear()
+            $partialSmb=Get-WinSecSMBEvidence
+            $script:ws023DismImportDenied=$false
+            Confirm-NetworkFixture ($partialSmb.status -ceq 'PARTIAL' -and ($partialSmb.data.Keys -join '|') -ceq 'server|client' -and
+                ($script:ws008Calls -join '|') -ceq 'SmbServer|SmbClient' -and $partialSmb.warnings.Count -eq 1 -and
+                $partialSmb.warnings[0] -ceq 'SMB1 feature: PermissionDenied' -and
+                (ConvertTo-Json $partialSmb -Depth 10 -Compress) -notmatch 'SYNTHETIC_PRIVATE_') 'SMB_CORE_DISM_IMPORT_FAILURE_PRESERVES_SERVER_AND_CLIENT'
+        } else {
+            Confirm-NetworkFixture ($script:ws023DismImports -eq 0) 'SMB_DESKTOP_USES_DIRECT_DISM'
+        }
         Confirm-NetworkFixture ($successful.RDP.data.terminal.values.fDenyTSConnections -eq 1 -and
             $successful.RDP.data.rdpTcp.values.UserAuthentication -eq 1 -and
             $successful.RDP.data.service.Status -ceq 'Stopped') 'RDP_DISTINCT_POLICY_NLA_AND_SERVICE'
