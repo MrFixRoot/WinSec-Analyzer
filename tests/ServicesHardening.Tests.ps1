@@ -12,6 +12,7 @@ try {
         $script:hardeningChecks=0
         $script:hardeningMode='SUCCESS'
         $script:hardeningCalls=New-Object 'Collections.Generic.List[string]'
+        $script:hardeningDismImports=0
         $script:uninstallRoots=@{
             'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'='Native'
             'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'='Wow'
@@ -39,7 +40,7 @@ try {
                         Command='SYNTHETIC_PRIVATE_STARTUP_ARGUMENT';User='SYNTHETIC_PRIVATE_STARTUP_ACCOUNT'}
                 }
                 'Get-WindowsOptionalFeature' {
-                    [pscustomobject]@{FeatureName='SyntheticFeature';State='Disabled';RestartRequired=$false}
+                    [pscustomobject]@{FeatureName='SyntheticFeature';State='Disabled';RestartRequired=$false;PSComputerName='SYNTHETIC_PRIVATE_PROVENANCE'}
                 }
                 'Get-ExecutionPolicy' {
                     [pscustomobject]@{Scope='LocalMachine';ExecutionPolicy='Restricted'}
@@ -51,9 +52,23 @@ try {
             [CmdletBinding()]param([ValidateSet('Win32_Service','Win32_StartupCommand')][string]$ClassName)
             Get-HardeningFixtureSource $ClassName
         }
+        function Import-Module {
+            [CmdletBinding()]param([string]$Name,[switch]$UseWindowsPowerShell,[string]$Prefix)
+            if ($PSVersionTable.PSEdition -ne 'Core' -or $Name -cne 'Dism' -or -not $UseWindowsPowerShell -or
+                $Prefix -cne 'WinSecCompat' -or $PSBoundParameters['WarningAction'] -ne 'SilentlyContinue' -or
+                $PSBoundParameters['ErrorAction'] -ne 'Stop') { throw 'Unexpected DISM compatibility import.' }
+            $script:hardeningDismImports++
+        }
         function Get-WindowsOptionalFeature {
-            [CmdletBinding()]param([switch]$Online)
-            if (-not $Online) { throw 'Expected local online Windows image.' }
+            [CmdletBinding()]param([switch]$Online,[string]$FeatureName)
+            if ($PSVersionTable.PSEdition -ne 'Desktop' -or -not $Online -or $PSBoundParameters.ContainsKey('FeatureName') -or
+                $PSBoundParameters['ErrorAction'] -ne 'Stop') { throw 'Expected direct enumeration of the local online Windows image.' }
+            Get-HardeningFixtureSource 'Get-WindowsOptionalFeature'
+        }
+        function Get-WinSecCompatWindowsOptionalFeature {
+            [CmdletBinding()]param([switch]$Online,[string]$FeatureName)
+            if ($PSVersionTable.PSEdition -ne 'Core' -or -not $Online -or $PSBoundParameters.ContainsKey('FeatureName') -or
+                $PSBoundParameters['ErrorAction'] -ne 'Stop') { throw 'Expected compatibility enumeration of the local online Windows image.' }
             Get-HardeningFixtureSource 'Get-WindowsOptionalFeature'
         }
         function Get-ExecutionPolicy {
@@ -108,7 +123,7 @@ try {
         }
 
         $catalog=@(Get-WinSecCatalog | Where-Object {$_.domain -ceq 'ServicesHardening' -and $_.id -cne 'SystemHardening'})
-        $allowedCommands=@('Get-CimInstance','Get-WindowsOptionalFeature','Get-ExecutionPolicy','Test-Path','Get-ChildItem','Get-ItemProperty',
+        $allowedCommands=@('Get-CimInstance','Get-WinSecWindowsOptionalFeature','Get-ExecutionPolicy','Test-Path','Get-ChildItem','Get-ItemProperty',
             'Select-WinSecProperties','ForEach-Object','Where-Object','New-Object','New-WinSecPayload')
         $fieldByCollector=@{Services='services';WindowsFeatures='features';StartupEntries='entries';PowerShellPolicy='executionPolicies';InstalledSoftware='software'}
         $successful=@{}
@@ -149,6 +164,7 @@ try {
             $successful.Services.data.services[0].Started -eq $false) 'SERVICE_ZERO_AND_FALSE'
         Assert-HardeningFixture ($successful.WindowsFeatures.data.features[0].State -ceq 'Disabled' -and
             $successful.WindowsFeatures.data.features[0].RestartRequired -eq $false) 'LOCAL_WINDOWS_FEATURE_STATE'
+        Assert-HardeningFixture (($script:hardeningDismImports -gt 0) -eq ($PSVersionTable.PSEdition -eq 'Core')) 'WINDOWS_FEATURES_DISM_ROUTE_MATCHES_RUNTIME'
         Assert-HardeningFixture ($successful.StartupEntries.data.entries[0].Contains('UserSID') -and
             $null -eq $successful.StartupEntries.data.entries[0].UserSID) 'STARTUP_NULL_SID_PRESERVED'
         Assert-HardeningFixture ($successful.PowerShellPolicy.data.executionPolicies.Count -eq 2 -and
