@@ -23,7 +23,7 @@ def is_private_path(path):
         or fnmatch.fnmatchcase(name, '*.agent.md')
         or fnmatch.fnmatchcase(name, '*.instructions.md')
         or fnmatch.fnmatchcase(name, '.env.*')
-        or path.startswith(('docs/', 'help/', '.github/agents/', '.github/instructions/',
+        or path.startswith(('docs/', '.github/agents/', '.github/instructions/',
                             '.claude/', '.codex/', '.cursor/', 'device/', 'devices/',
                             'scans/', 'snapshots/', 'evidence/', 'reports/', 'logs/',
                             'output/', 'tmp/', 'temp/', 'artifacts/', 'config/private/',
@@ -67,7 +67,9 @@ class RepoStructureTests(unittest.TestCase):
         nist = json.loads((ROOT / 'config/mappings/nist-csf-2.0.json').read_text(encoding='utf8'))
         corr = json.loads((ROOT / 'config/correlation-rules/cross-domain.json').read_text(encoding='utf8'))
         example = json.loads((ROOT / 'config/baselines/WinSec/example-NOT-ACTIVE.json').read_text(encoding='utf8'))
+        self.assertEqual(nist['schemaVersion'], '1')
         self.assertEqual(nist['framework'], 'NIST CSF 2.0')
+        self.assertEqual(nist['source'], 'https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final')
         self.assertEqual(example['framework'], 'WinSec Baseline')
         self.assertEqual(example['baseline']['targetOS'], 'Windows11')
         self.assertEqual(len(corr['correlations']), 4)
@@ -77,15 +79,62 @@ class RepoStructureTests(unittest.TestCase):
         for rule in corr['correlations']:
             self.assertTrue(set(rule['required']).issubset(ids))
             self.assertTrue(all(f['collector'] in ids for f in rule['facts']))
-        self.assertTrue(all(set(c['collectors']).issubset(ids) for c in nist['mappings']))
+        appendix_a_references = {
+            'PR.PS': {'PR.PS-01', 'PR.PS-02'},
+            'PR.DS': {'PR.DS-01'},
+            'PR.AA': {'PR.AA-01', 'PR.AA-05'},
+            'DE.CM': {'DE.CM-09'},
+            'ID.AM': {'ID.AM-02'},
+            'ID.RA': set(),  # Context for risk assessment without a subcategory claim.
+        }
+        self.assertCountEqual([entry['category'] for entry in nist['mappings']], appendix_a_references)
+        for entry in nist['mappings']:
+            with self.subTest(category=entry['category']):
+                self.assertTrue(entry['collectors'])
+                self.assertTrue(set(entry['collectors']).issubset(ids))
+                self.assertTrue(entry['note'].strip())
+                references = set(re.findall(r'\b[A-Z]{2}\.[A-Z]{2}-\d{2}\b', entry['note']))
+                self.assertEqual(references, appendix_a_references[entry['category']])
+
+    def test_shipped_baseline_scope_and_sources(self):
+        path = ROOT / 'config/baselines/WinSec/windows11-pro.json'
+        pack = json.loads(path.read_text(encoding='utf8'))
+        self.assertTrue(pack['verified'])
+        self.assertEqual(pack['schemaVersion'], '1')
+        self.assertEqual(pack['framework'], 'WinSec Baseline')
+        self.assertEqual(pack['baseline']['targetOS'], 'Windows11')
+        self.assertEqual(pack['baseline']['edition'], 'Professional')
+        self.assertEqual(pack['productType'], 1)
+        self.assertCountEqual([rule['id'] for rule in pack['rules']], ['WSB-UAC-001', 'WSB-SMB-001'])
+        collectors = {entry['id'] for entry in self.catalog['collectors']}
+        for rule in pack['rules']:
+            with self.subTest(rule=rule['id']):
+                self.assertTrue(rule['verified'])
+                self.assertIn(rule['collector'], collectors)
+                self.assertTrue(rule['source'].startswith('https://learn.microsoft.com/'))
+                self.assertTrue(rule['severity'])
+                self.assertIn(rule['expected'], rule['allowedValues'])
 
     def test_privacy_gitignore(self):
         gi=(ROOT/'.gitignore').read_text(encoding='utf8')
-        for word in ['AGENTS.md','/CONTRIBUTING.md','/docs/','/help/','.github/agents/',
+        for word in ['AGENTS.md','/CONTRIBUTING.md','/docs/','.github/agents/',
                      '/device/','/devices/','/scans/','/snapshots/','/evidence/',
                      '/reports/','/logs/','/output/','/tmp/','/temp/','/artifacts/',
                      'config/private/','config/local/']:
             self.assertIn(word,gi)
+
+    def test_public_help_maps(self):
+        domains = sorted({entry['domain'] for entry in self.catalog['collectors']})
+        paths = ['help/README.md'] + [f'help/{domain}.md' for domain in domains]
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertFalse(is_private_path(path))
+                text = (ROOT / path).read_text(encoding='utf8')
+                self.assertIn('winsec -a [section|control] -n|w', text)
+                self.assertNotRegex(text, r'winsec -a [a-zA-Z]')
+        if (ROOT / '.git').exists() and shutil.which('git'):
+            subprocess.run(['git', 'ls-files', '--error-unmatch', '--', *paths],
+                           cwd=ROOT, capture_output=True, check=True)
 
     def test_tracked_files_exclude_private_content(self):
         if not (ROOT / '.git').exists() or not shutil.which('git'):

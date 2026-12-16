@@ -30,49 +30,117 @@ function Test-WinSecRuleValue {
     }
 }
 
+function Test-WinSecAllowedObservation {
+    param($Observed,[object[]]$AllowedValues)
+    foreach ($allowed in $AllowedValues) {
+        if ([object]::Equals($Observed,$allowed)) { return $true }
+        if (($allowed -is [int] -or $allowed -is [long]) -and
+            ($Observed -is [int] -or $Observed -is [long] -or $Observed -is [uint32]) -and
+            $Observed -eq $allowed) { return $true }
+    }
+    return $false
+}
+
+function Get-WinSecAnalysisEvidence {
+    param($Context,[string]$CollectorId)
+    $registered=Get-WinSecContractField $Context.Manifest 'collectors'
+    $entries=@($registered | Where-Object {
+        $id=Get-WinSecContractField $_ 'id'
+        $id -is [string] -and $id -eq $CollectorId
+    })
+    if ($entries.Count -eq 0) { return [pscustomobject]@{State='NOT_COLLECTED';Document=$null;Reason='Evidencia no recopilada.'} }
+
+    $invalid=[pscustomobject]@{State='INTEGRITY_ERROR';Document=$null;Reason='No se pudo verificar la evidencia guardada.'}
+    $entry=$entries[0]
+    $state=Get-WinSecContractField $entry 'status'
+    if ($entries.Count -ne 1 -or $state -isnot [string] -or $state -notin @('COMPLETED','PARTIAL','ERROR','NOT_APPLICABLE')) { return $invalid }
+    if ($state -in @('ERROR','NOT_APPLICABLE')) { return [pscustomobject]@{State=$state;Document=$null;Reason=('Evidencia no evaluable: '+$state)} }
+
+    $missing=[pscustomobject]@{State='MISSING_FILE';Document=$null;Reason='Archivo de evidencia no disponible.'}
+    $path=Get-WinSecContractField $entry 'path'
+    if ($null -eq $path -or ($path -is [string] -and [string]::IsNullOrWhiteSpace($path))) { return $missing }
+    $sha=Get-WinSecContractField $entry 'sha256'
+    if ($path -isnot [string] -or $sha -isnot [string] -or $sha -notmatch '\A[0-9a-f]{64}\z') { return $invalid }
+
+    try {
+        $ErrorActionPreference='Stop'
+        $document=Get-WinSecEvidenceFile -Context $Context -CollectorId $CollectorId
+        if ($null -eq $document) { return $missing }
+        $recordedState=Get-WinSecContractField $document 'status'
+        $recordedCollector=Get-WinSecContractField $document 'collector'
+        $recordedRun=Get-WinSecContractField $document 'runId'
+        $data=Get-WinSecContractField $document 'data'
+        # Legacy evidence may omit identifiers. Present identifiers must match the selected snapshot.
+        if ($recordedState -isnot [string] -or $recordedState -ne $state -or
+            ($null -ne $recordedCollector -and ($recordedCollector -isnot [string] -or $recordedCollector -ne $CollectorId)) -or
+            ($null -ne $recordedRun -and ($recordedRun -isnot [string] -or $recordedRun -cne $Context.Manifest.runId)) -or
+            ($data -isnot [System.Collections.IDictionary] -and $data -isnot [pscustomobject])) { return $invalid }
+    } catch { return $invalid }
+
+    $reason=if ($state -eq 'PARTIAL') { 'Evidencia no evaluable: PARTIAL' } else { $null }
+    return [pscustomobject]@{State=$state;Document=$document;Reason=$reason}
+}
+
 function Invoke-WinSecBaselineAnalysis {
     param($Context,[string]$CollectorFilter,[string]$DomainFilter)
     $eligible=@(Get-WinSecCatalog | Where-Object { (-not $CollectorFilter -or $_.id -eq $CollectorFilter) -and (-not $DomainFilter -or $DomainFilter -eq 'all' -or $_.domain -eq $DomainFilter) } | ForEach-Object { $_.id })
+    $packPaths=@(Join-Path $script:WinSecRoot 'config/baselines/WinSec/windows11-pro.json')
     $localDir=Join-Path $script:WinSecRoot 'config/baselines/local'
-    $packs=@()
     if (Test-Path -LiteralPath $localDir) {
-        foreach ($file in @(Get-ChildItem -LiteralPath $localDir -Filter '*.json' -File)) {
-            try {
-                $pack=Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-                if ($pack.framework -ne 'WinSec Baseline' -or $pack.schemaVersion -ne '1' -or $pack.verified -ne $true -or $pack.baseline.targetOS -ne 'Windows11') { continue }
-                # Solo usar packs con metadatos completos y edicion exacta, nunca versiones genericas.
-                if ([string]::IsNullOrWhiteSpace($pack.baseline.name) -or [string]::IsNullOrWhiteSpace($pack.baseline.version) -or [string]::IsNullOrWhiteSpace($pack.baseline.profile) -or [string]::IsNullOrWhiteSpace($pack.baseline.source)) { continue }
-                if ($pack.baseline.edition -ne $Context.Manifest.os.edition) { continue }
-                $packs+=,$pack
-            } catch { Write-Warning ('Pack WinSec Baseline invalido: '+$file.Name+' '+$_.Exception.Message) }
-        }
+        $packPaths+=@(Get-ChildItem -LiteralPath $localDir -Filter '*.json' -File | ForEach-Object { $_.FullName })
     }
-    $results=@()
+    $packs=@()
+    foreach ($path in $packPaths) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        try {
+            $pack=Read-WinSecContractJson $path
+            if ($pack.framework -ne 'WinSec Baseline' -or $pack.schemaVersion -ne '1' -or $pack.verified -ne $true -or $pack.baseline.targetOS -ne 'Windows11') { continue }
+            # Solo usar packs con metadatos completos y edicion exacta.
+            if ([string]::IsNullOrWhiteSpace($pack.baseline.name) -or [string]::IsNullOrWhiteSpace($pack.baseline.version) -or [string]::IsNullOrWhiteSpace($pack.baseline.profile) -or [string]::IsNullOrWhiteSpace($pack.baseline.source)) { continue }
+            if ($pack.baseline.edition -ne $Context.Manifest.os.edition) { continue }
+            $requiredProductType=Get-WinSecContractField $pack 'productType'
+            if ($null -ne $requiredProductType -and ($Context.Manifest.os.family -ne $pack.baseline.targetOS -or
+                -not [object]::Equals((Get-WinSecContractField $Context.Manifest.os 'productType'),$requiredProductType))) { continue }
+            $packs+=,$pack
+        } catch { Write-Warning ('Pack WinSec Baseline invalido: '+[IO.Path]::GetFileName($path)) }
+    }
     if ($packs.Count -eq 0) {
         return [ordered]@{
             framework='WinSec Baseline'; status='NOT_CONFIGURED'; baseline=$null; findings=@(); score=$null;
-            note='WinSec Baseline esta pendiente de definir. No hay reglas propias verificadas para esta edicion de Windows 11; la prioridad actual es NIST CSF 2.0.'
+            note='No hay reglas de WinSec Baseline aplicables al sistema registrado en la captura.'
         }
     }
-    foreach ($pack in $packs) {
+    $index=0
+    $work=@(foreach ($pack in $packs) {
         foreach ($rule in @($pack.rules)) {
             if ($rule.verified -ne $true -or [string]::IsNullOrWhiteSpace($rule.id) -or [string]::IsNullOrWhiteSpace($rule.collector) -or [string]::IsNullOrWhiteSpace($rule.path)) { continue }
             if ($rule.collector -notin $eligible) { continue }
-            $status='NOT_ASSESSED'; $observed=$null; $note=''
-            try {
-                $evidence=Get-WinSecEvidenceFile -Context $Context -CollectorId $rule.collector
-                if ($null -eq $evidence) { $note='Evidencia no recopilada.' }
-                elseif ($evidence.status -notin @('COMPLETED','PARTIAL')) { $note='Evidencia no evaluable: '+$evidence.status }
-                else {
-                    $found=Resolve-WinSecJsonPath -Root $evidence -Path $rule.path
+            [pscustomobject]@{Index=$index;Collector=$rule.collector;Rule=$rule;Baseline=$pack.baseline}
+            $index++
+        }
+    })
+    $results=[object[]]::new($work.Count)
+    foreach ($group in @($work | Group-Object -Property Collector)) {
+        $saved=Get-WinSecAnalysisEvidence -Context $Context -CollectorId $group.Name
+        foreach ($item in $group.Group) {
+            $rule=$item.Rule
+            $baseline=$item.Baseline
+            $status='NOT_ASSESSED'; $observed=$null; $note=[string]$saved.Reason
+            if ($saved.State -eq 'COMPLETED') {
+                try {
+                    $found=Resolve-WinSecJsonPath -Root $saved.Document -Path $rule.path
+                    $allowed=Get-WinSecContractField $rule 'allowedValues'
                     if (-not $found.found -or $null -eq $found.value) { $note='Propiedad no disponible.' }
+                    elseif ($null -ne $allowed -and -not (Test-WinSecAllowedObservation -Observed $found.value -AllowedValues $allowed)) {
+                        $note='Valor de evidencia inesperado para esta regla.'
+                    }
                     else {
                         $observed=$found.value
                         $status=if (Test-WinSecRuleValue -Observed $observed -Operator $rule.operator -Expected $rule.expected) {'PASS'} else {'FAIL'}
                     }
-                }
-            } catch { $note=$_.Exception.Message }
-            $results+= [ordered]@{ id=$rule.id; title=$rule.title; collector=$rule.collector; status=$status; observed=$observed; expected=$rule.expected; evidencePath=$rule.path; note=$note; baseline=$pack.baseline.name; baselineVersion=$pack.baseline.version; profile=$pack.baseline.profile }
+                } catch { $note=$_.Exception.Message }
+            }
+            $results[$item.Index]=[ordered]@{ id=$rule.id; title=$rule.title; collector=$rule.collector; status=$status; observed=$observed; expected=$rule.expected; evidencePath=$rule.path; note=$note; baseline=$baseline.name; baselineVersion=$baseline.version; profile=$baseline.profile }
         }
     }
     $passed=@($results | Where-Object { $_.status -eq 'PASS' }).Count
@@ -84,21 +152,17 @@ function Invoke-WinSecNISTAnalysis {
     param($Context,[string]$CollectorFilter,[string]$DomainFilter)
     $eligible=@(Get-WinSecCatalog | Where-Object { (-not $CollectorFilter -or $_.id -eq $CollectorFilter) -and (-not $DomainFilter -or $DomainFilter -eq 'all' -or $_.domain -eq $DomainFilter) } | ForEach-Object { $_.id })
     $mapping=Get-Content -LiteralPath (Join-Path $script:WinSecRoot 'config/mappings/nist-csf-2.0.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $states=@{}
     $out=@()
     foreach ($category in $mapping.mappings) {
         $mappedIds=@($category.collectors | Where-Object { $_ -in $eligible })
         if ($mappedIds.Count -eq 0) { continue }
         $evidence=@()
         foreach ($collectorId in $mappedIds) {
-            $entry=@($Context.Manifest.collectors | Where-Object { $_.id -eq $collectorId })
-            $state=if ($entry.Count -eq 0) {'NOT_COLLECTED'} else { [string]$entry[0].status }
-            if ($state -in @('COMPLETED','PARTIAL')) {
-                try {
-                    $file=Get-WinSecEvidenceFile -Context $Context -CollectorId $collectorId
-                    if ($null -eq $file) { $state='MISSING_FILE' }
-                } catch { $state='INTEGRITY_ERROR' }
+            if (-not $states.ContainsKey($collectorId)) {
+                $states[$collectorId]=(Get-WinSecAnalysisEvidence -Context $Context -CollectorId $collectorId).State
             }
-            $evidence+= [ordered]@{ collector=$collectorId; state=$state }
+            $evidence+= [ordered]@{ collector=$collectorId; state=$states[$collectorId] }
         }
         $complete=@($evidence | Where-Object { $_.state -eq 'COMPLETED' }).Count
         $available=@($evidence | Where-Object { $_.state -in @('COMPLETED','PARTIAL') }).Count
@@ -115,45 +179,44 @@ function Invoke-WinSecCorrelation {
     # es un selector conjunto, no una quinta regla de correlacion.
     $selected=@($config.correlations | Where-Object { $Id -eq 5 -or $_.id -eq $Id })
     if ($selected.Count -eq 0) { throw "Correlacion no encontrada: $Id" }
-    $output=@()
-    foreach ($rule in $selected) {
-        $missing=@()
-        foreach ($collectorId in $rule.required) {
-            $entry=@($Context.Manifest.collectors | Where-Object { $_.id -eq $collectorId })
-            if ($entry.Count -eq 0 -or $entry[0].status -notin @('COMPLETED','PARTIAL')) {
-                $missing+= $collectorId
-                continue
-            }
-            try {
-                $file=Get-WinSecEvidenceFile -Context $Context -CollectorId $collectorId
-                if ($null -eq $file) { $missing+= $collectorId }
-            } catch { $missing+= $collectorId }
-        }
-        $facts=@()
-        foreach ($fact in $rule.facts) {
+    $definitions=@(foreach ($rule in $selected) { $rule.facts })
+    $collectorIds=@(foreach ($rule in $selected) { $rule.required })+@($definitions | ForEach-Object { $_.collector })
+    $availableByCollector=@{}
+    $observations=@{}
+    foreach ($collectorId in @($collectorIds | Sort-Object -Unique)) {
+        $saved=Get-WinSecAnalysisEvidence -Context $Context -CollectorId $collectorId
+        $verified=$saved.State -in @('COMPLETED','PARTIAL')
+        $availableByCollector[$collectorId]=$verified
+        foreach ($fact in @($definitions | Where-Object { $_.collector -eq $collectorId })) {
             $found=$null
             $reason=$null
-            try {
-                $ev=Get-WinSecEvidenceFile -Context $Context -CollectorId $fact.collector
-                if ($null -ne $ev -and $ev.status -in @('COMPLETED','PARTIAL')) {
-                    $found=Resolve-WinSecJsonPath -Root $ev -Path $fact.path
-                }
-            } catch { $reason=$_.Exception.Message }
+            if ($verified) {
+                try { $found=Resolve-WinSecJsonPath -Root $saved.Document -Path $fact.path }
+                catch { $reason='Propiedad requerida no disponible.' }
+            } else { $reason=$saved.Reason }
             $value=$null
             $available=($null -ne $found -and $found.found -and $null -ne $found.value)
             if ($available) {
                 $display=$fact.PSObject.Properties['display']
                 if ($null -ne $display -and $display.Value -eq 'count') { $value=@($found.value).Count }
                 else { $value=$found.value }
-            } else {
-                $missing+= $fact.collector+':'+$fact.path
-                if (-not $reason) { $reason='Propiedad requerida no disponible o evidencia no evaluable.' }
-            }
-            $facts+= [ordered]@{ label=$fact.label; collector=$fact.collector; available=$available; value=$value; reason=$reason }
+            } elseif (-not $reason) { $reason='Propiedad requerida no disponible o evidencia no evaluable.' }
+            # The definition is the key so facts can show the same path with different labels or displays.
+            $observations[$fact]=[ordered]@{ label=$fact.label; collector=$fact.collector; available=$available; value=$value; reason=$reason }
         }
-        $outStatus=if ($missing.Count -gt 0) {'INSUFFICIENT_EVIDENCE'} else {'REVIEW_REQUIRED'}
-        $output+= [ordered]@{ id=$rule.id; title=$rule.title; domains=@($rule.domains); status=$outStatus; required=$rule.required; missing=$missing; facts=$facts; note=$rule.interpretation }
+        $saved=$null
+        $found=$null
     }
+    $output=@(foreach ($rule in $selected) {
+        $missing=@($rule.required | Where-Object { -not $availableByCollector[$_] })
+        $facts=@(foreach ($fact in $rule.facts) {
+            $observation=$observations[$fact]
+            if (-not $observation.available) { $missing+= $fact.collector+':'+$fact.path }
+            $observation
+        })
+        $outStatus=if ($missing.Count -gt 0) {'INSUFFICIENT_EVIDENCE'} else {'REVIEW_REQUIRED'}
+        [ordered]@{ id=$rule.id; title=$rule.title; domains=@($rule.domains); status=$outStatus; required=$rule.required; missing=$missing; facts=$facts; note=$rule.interpretation }
+    })
     return [ordered]@{ analysis='Cross-Domain Correlations'; status='OBSERVATIONAL'; correlations=$output; note='No se asignan PASS/FAIL sin criterios evaluativos verificados.' }
 }
 
@@ -175,6 +238,14 @@ function Get-WinSecResultName {
 }
 
 function Save-WinSecAnalysis {
+    param($Context,[ValidateSet('nist','winsec')][string]$Name,$Data,[string]$CollectorFilter,[string]$DomainFilter,$Session)
+    Invoke-WinSecSnapshotActivity -Context $Context -Action {
+        param($freshContext)
+        Save-WinSecAnalysisUnderDeviceLock -Context $freshContext -Name $Name -Data $Data -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter -Session $Session
+    }
+}
+
+function Save-WinSecAnalysisUnderDeviceLock {
     param($Context,[ValidateSet('nist','winsec')][string]$Name,$Data,[string]$CollectorFilter,[string]$DomainFilter,$Session)
     if ($CollectorFilter) {
         $agents=@(Get-WinSecCatalog | Where-Object { $_.id -eq $CollectorFilter })
@@ -201,6 +272,14 @@ function Save-WinSecAnalysis {
 
 function Save-WinSecCorrelations {
     param($Context,$Data,$Session)
+    Invoke-WinSecSnapshotActivity -Context $Context -Action {
+        param($freshContext)
+        Save-WinSecCorrelationsUnderDeviceLock -Context $freshContext -Data $Data -Session $Session
+    }
+}
+
+function Save-WinSecCorrelationsUnderDeviceLock {
+    param($Context,$Data,$Session)
     foreach ($item in $Data.correlations) {
         if (@($item.domains).Count -ne 2) { throw 'La correlacion debe identificar dos secciones.' }
         $domains=@(foreach ($domain in $item.domains) {
@@ -222,30 +301,50 @@ function Save-WinSecCorrelations {
 }
 
 function Invoke-WinSecReport {
-    param($Context,$Session)
-    $analyses=@()
-    $basePrefix=[IO.Path]::GetFullPath($Context.Base).TrimEnd([IO.Path]::DirectorySeparatorChar)+[IO.Path]::DirectorySeparatorChar
-    # Read legacy results when present, without creating or modifying their directories.
-    foreach ($relativeRoot in @('export','correlations','analysis')) {
-        $root=Join-Path $Context.Base $relativeRoot
-        if (Test-Path -LiteralPath $root) {
-            $analyses+=@(Get-ChildItem -LiteralPath $root -Filter '*.json' -File -Recurse | ForEach-Object {
-                $relative=$_.FullName.Substring($basePrefix.Length).Replace('\','/')
-                [ordered]@{ name=$_.Directory.Name; file=$_.Name; path=$relative; sha256=(Get-WinSecHash -Path $_.FullName) }
-            })
-        }
+    param($Context,$Session,[ValidateSet('Json','Html','Csv','All')][string]$Format='Json')
+    # Reject unsupported cached contexts too; refresh under lock must not turn
+    # an invalid caller context into a silently accepted report request.
+    if ($Context.Manifest.os.family -ne 'Windows11' -or [int]$Context.Manifest.os.build -lt 22000) { throw 'Solo se reportan snapshots de Windows 11.' }
+    $productType=Get-WinSecOptionalField $Context.Manifest.os 'productType'
+    if ($null -ne $productType -and [int]$productType -ne 1) { throw 'El snapshot no corresponde a Windows 11 cliente.' }
+    Invoke-WinSecSnapshotActivity -Context $Context -Action {
+        param($freshContext)
+        Invoke-WinSecReportUnderDeviceLock -Context $freshContext -Session $Session -Format $Format
     }
+}
+
+function Invoke-WinSecReportUnderDeviceLock {
+    param($Context,$Session,[ValidateSet('Json','Html','Csv','All')][string]$Format='Json')
+    if ($Context.Manifest.os.family -ne 'Windows11' -or [int]$Context.Manifest.os.build -lt 22000) { throw 'Solo se reportan snapshots de Windows 11.' }
+    $productType=Get-WinSecOptionalField $Context.Manifest.os 'productType'
+    if ($null -ne $productType -and [int]$productType -ne 1) { throw 'El snapshot no corresponde a Windows 11 cliente.' }
+    $null=Get-WinSecOutputRoot -OutputRoot $Context.Base
+    $analyses=@(Get-WinSecReportAnalyses -Base $Context.Base)
     $report=[ordered]@{
+        schemaVersion='1'; scope=[ordered]@{type='snapshot';id=[string]$Context.Manifest.runId};
         reportType='WinSec Evidence Index'; generatedAtUtc=(Get-Date).ToUniversalTime().ToString('o');
         host=$Context.Manifest.host; sourceRunId=$Context.Manifest.runId;
         collectionStatus=$Context.Manifest.status; collectorCount=@($Context.Manifest.collectors).Count;
         collectors=$Context.Manifest.collectors; analyses=$analyses;
         note='Indice de evidencias; ninguna certificacion de cumplimiento es implicita.'
     }
-    $path=Join-Path $Context.Base ('report-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')+'.report.json')
-    $created=-not (Test-Path -LiteralPath $path)
-    [void](Save-WinSecJson -Path $path -Value $report)
-    if ($created) { Add-WinSecNotification -Session $Session -Message ('File created: '+[IO.Path]::GetFileName($path)) }
-    Write-Host ('Reporte guardado: '+$path) -ForegroundColor Cyan
-    return $path
+    $stem='report-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssfffZ')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
+    $formats=if ($Format -eq 'All') {@('Json','Html','Csv')} else {@($Format)}
+    # Build all requested representations before writing any result.
+    $content=@{}
+    if ($Format -ne 'Json') { $rows=@(Get-WinSecReportRows -Report $report -Base $Context.Base) }
+    foreach ($kind in $formats) {
+        $content[$kind]=switch ($kind) {
+            'Json' {(ConvertTo-Json -InputObject $report -Depth 40)+[Environment]::NewLine}
+            'Html' {ConvertTo-WinSecReportHtml -Report $report -Rows $rows}
+            'Csv' {ConvertTo-WinSecReportCsv -Report $report -Rows $rows}
+        }
+    }
+    foreach ($kind in $formats) {
+        $path=Join-Path $Context.Base ($stem+'.report.'+$kind.ToLowerInvariant())
+        Save-WinSecReportText -Path $path -Text $content[$kind]
+        Add-WinSecNotification -Session $Session -Message ('File created: '+[IO.Path]::GetFileName($path))
+        Write-Host ('Reporte guardado: '+$path) -ForegroundColor Cyan
+        $path
+    }
 }

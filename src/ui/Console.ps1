@@ -135,30 +135,83 @@ function Wait-WinSecResult {
     }
 }
 
+function Format-WinSecDeviceScanEvent {
+    param($Event,[string]$Unavailable)
+    if ($null -eq $Event) { return $Unavailable }
+    $localTime=$Event.AtUtc.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss zzz',[Globalization.CultureInfo]::InvariantCulture)
+    return ('{0} (local) | {1}' -f $localTime,$Event.Status)
+}
+
+function Get-WinSecDevicePageRows {
+    param([string]$OutputRoot,$LocalDevice,$Session)
+    $ErrorActionPreference='Stop'
+    $history=Get-WinSecDeviceInventory -OutputRoot $OutputRoot -IncludeScanSummary
+    foreach ($device in @($history.Inventory.devices | Sort-Object @{Expression={$_.id -ne $LocalDevice.id}},name)) {
+        $summary=$history.ScanSummaries[$device.id]
+        $displayVersion=Get-WinSecOptionalField (Get-WinSecOptionalField $device 'os') 'displayVersion'
+        if ([string]::IsNullOrWhiteSpace([string]$displayVersion) -and $summary.SnapshotCount -gt 0) {
+            try {
+                $snapshot=Get-WinSecDeviceSnapshots -OutputRoot $OutputRoot -DeviceId $device.id | Select-Object -First 1
+                if ($null -ne $snapshot) {
+                    $manifest=(Get-WinSecSnapshotManifest -Snapshot $snapshot.FullName).Manifest
+                    $sourceHost=Get-WinSecOptionalField $manifest 'host'
+                    if ($sourceHost -is [string] -and $sourceHost -ieq $device.host) {
+                        $displayVersion=Get-WinSecOptionalField (Get-WinSecOptionalField $manifest 'os') 'displayVersion'
+                    }
+                }
+            } catch { Add-WinSecWarning -Session $Session -Message ('Saved Windows version unavailable for '+$device.name+'.') }
+        }
+        $release=if ([string]::IsNullOrWhiteSpace([string]$displayVersion)) {'Windows 11 (version unavailable)'} else {'Windows 11 '+$displayVersion}
+        $snapshotLabel=if ($null -eq $summary.SnapshotCount) {'snapshot count unavailable'} else {'{0} snapshots' -f $summary.SnapshotCount}
+        $historyLabel=switch ($summary.Status) {
+            'NEVER_SCANNED' {' | Never scanned'}
+            'PARTIAL' {' | Scan history incomplete'}
+            'UNKNOWN' {' | Scan history unavailable'}
+            default {''}
+        }
+        $missingAttempt=if ($summary.Status -eq 'NEVER_SCANNED') {'Not yet scanned'} else {'Unavailable'}
+        $missingSuccess=if ($summary.Status -eq 'AVAILABLE') {'No successful scan recorded'} else {$missingAttempt}
+        [pscustomobject]@{
+            Device=$device
+            Release=$release
+            History=$snapshotLabel+$historyLabel
+            LastAttempt=(Format-WinSecDeviceScanEvent $summary.LastAttempt $missingAttempt)
+            LastSuccessfulScan=(Format-WinSecDeviceScanEvent $summary.LastSuccessfulScan $missingSuccess)
+        }
+    }
+}
+
 function Show-WinSecDevicePage {
-    param($Devices,[int]$Index,$LocalDevice,[string]$OutputRoot,[string]$Notice,$Session)
+    param($Rows,[int]$Index,$LocalDevice,[string]$Notice,$Session)
     Clear-Host
     Show-WinSecBanner
     Write-Host '  DEVICE INVENTORY' -ForegroundColor Cyan
-    for ($i=0; $i -lt $Devices.Count; $i++) {
-        $device=$Devices[$i]
+    for ($i=0; $i -lt $Rows.Count; $i++) {
+        $row=$Rows[$i]
+        $device=$row.Device
         $marker=if ($i -eq $Index) {'>'} else {' '}
         $kind=if ($device.id -eq $LocalDevice.id) {'Local'} else {'Saved'}
-        $count=@(Get-WinSecDeviceSnapshots -OutputRoot $OutputRoot -DeviceId $device.id).Count
-        Write-Host ('  {0} [{1}] {2} | {3} | {4} | {5} snapshots' -f $marker,($i+1),$device.name,$device.host,$kind,$count) -ForegroundColor $(if ($i -eq $Index) {'Cyan'} else {'Gray'})
+        Write-Host ('  {0} [{1}] {2} | {3} | {4} | {5} | {6}' -f $marker,($i+1),$device.name,$device.host,$row.Release,$kind,$row.History) -ForegroundColor $(if ($i -eq $Index) {'Cyan'} else {'Gray'})
     }
-    if ($Devices.Count -eq 0) { Write-Host '  No saved devices.' -ForegroundColor DarkGray }
-    if (@($Devices | Where-Object {$_.id -eq $LocalDevice.id}).Count -eq 0) {
+    if ($Rows.Count -eq 0) { Write-Host '  No saved devices.' -ForegroundColor DarkGray }
+    if (@($Rows | Where-Object {$_.Device.id -eq $LocalDevice.id}).Count -eq 0) {
         Write-Host ('  [+] Add current device: '+$LocalDevice.host)
     }
-    if ($Devices.Count -gt 0 -and $null -ne $Devices[$Index].hardware) {
-        $hardware=$Devices[$Index].hardware
-        $memory=if ($null -eq $hardware.memoryBytes) {'RAM unavailable'} else {'{0:N1} GB RAM' -f ([double]$hardware.memoryBytes/1GB)}
+    $warnings=@()
+    if ($Rows.Count -gt 0) {
+        $selected=$Rows[$Index]
         Write-Host ''
-        Write-Host ('  {0} {1} | {2}' -f $hardware.manufacturer,$hardware.model,$memory) -ForegroundColor DarkGray
-        Write-Host ('  CPU: '+(@($hardware.processors) -join ', ')) -ForegroundColor DarkGray
+        Write-Host ('  Last scan attempt: '+$selected.LastAttempt) -ForegroundColor Gray
+        Write-Host ('  Last successful scan: '+$selected.LastSuccessfulScan) -ForegroundColor Gray
+        $hardware=$selected.Device.hardware
+        if ($null -ne $hardware) {
+            $memory=if ($null -eq $hardware.memoryBytes) {'RAM unavailable'} else {'{0:N1} GB RAM' -f ([double]$hardware.memoryBytes/1GB)}
+            Write-Host ''
+            Write-Host ('  {0} {1} | {2}' -f $hardware.manufacturer,$hardware.model,$memory) -ForegroundColor DarkGray
+            Write-Host ('  CPU: '+(@($hardware.processors) -join ', ')) -ForegroundColor DarkGray
+        }
+        $warnings=@($selected.Device.warnings)
     }
-    $warnings=if ($Devices.Count -gt 0) {@($Devices[$Index].warnings)} else {@()}
     Show-WinSecNotifications -Session $Session -Warnings $warnings -Messages @($Notice)
 }
 
@@ -217,22 +270,62 @@ function Confirm-WinSecAnalysisEvidence {
     }
 }
 
+function Set-WinSecDefaultWindowSize {
+    param($RawUI)
+
+    try {
+        if ($null -eq $RawUI) { $RawUI=$Host.UI.RawUI }
+        $width=120
+        $height=35
+        $maximum=$RawUI.MaxPhysicalWindowSize
+        if ($maximum.Width -gt 0) { $width=[math]::Min($width,$maximum.Width) }
+        if ($maximum.Height -gt 0) { $height=[math]::Min($height,$maximum.Height) }
+
+        $window=$RawUI.WindowSize
+        if ($window.Width -eq $width -and $window.Height -eq $height) { return }
+
+        $buffer=$RawUI.BufferSize
+        if ($buffer.Width -lt $width -or $buffer.Height -lt $height) {
+            $bufferWidth=[math]::Max($buffer.Width,$width)
+            $bufferHeight=[math]::Max($buffer.Height,$height)
+            $RawUI.BufferSize=[System.Management.Automation.Host.Size]::new($bufferWidth,$bufferHeight)
+        }
+        $RawUI.WindowSize=[System.Management.Automation.Host.Size]::new($width,$height)
+    } catch {
+        # The menu remains usable when the host does not support resizing.
+    }
+}
+
 function Invoke-WinSecMenu {
     param([string]$OutputRoot,[string]$Snapshot)
-    $session=New-WinSecSession -OutputRoot $OutputRoot -Snapshot $Snapshot
-    if ($Snapshot) { $session.Context=Get-WinSecSnapshotManifest -Snapshot $Snapshot }
+    $session=New-WinSecSession -OutputRoot $OutputRoot
+    $startupContext=$null; $startupDeviceId=$null
+    if ($Snapshot) {
+        $startupContext=Get-WinSecSnapshotManifest -Snapshot $Snapshot
+        $startupDeviceId=Get-WinSecDeviceId $startupContext.Manifest.host
+    }
     $localDevice=Get-WinSecLocalDevice
-    $inventory=Register-WinSecDevice -OutputRoot $session.OutputRoot -LocalDevice $localDevice -Session $session
+    [void](Register-WinSecDevice -OutputRoot $session.OutputRoot -LocalDevice $localDevice -Session $session)
     $catalog=@(Get-WinSecCatalog)
     $sections=@(Get-WinSecSections)
     $view='devices'; $domain='all'; $agent=$null; $helpReturnView='main'; $quit=$false
-    $deviceIndex=0; $deviceNotice=''; $session.DeviceId=$localDevice.id; $session.DeviceName=$localDevice.host
+    $deviceIndex=0; $deviceNotice=''; $deviceRows=@(); $refreshDeviceRows=$true
+    $session.DeviceId=$localDevice.id; $session.DeviceName=$localDevice.host
     try {
         while (-not $quit) {
             if ($view -eq 'devices') {
-                $devices=@($inventory.devices | Sort-Object @{Expression={$_.id -ne $localDevice.id}},name)
-                if ($deviceIndex -ge $devices.Count) { $deviceIndex=0 }
-                Show-WinSecDevicePage -Devices $devices -Index $deviceIndex -LocalDevice $localDevice -OutputRoot $session.OutputRoot -Notice $deviceNotice -Session $session
+                if ($refreshDeviceRows) {
+                    $previousDeviceId=if ($deviceIndex -lt $deviceRows.Count) {$deviceRows[$deviceIndex].Device.id}
+                    $deviceRows=@(Get-WinSecDevicePageRows -OutputRoot $session.OutputRoot -LocalDevice $localDevice -Session $session)
+                    if ($previousDeviceId) {
+                        for ($i=0; $i -lt $deviceRows.Count; $i++) {
+                            if ($deviceRows[$i].Device.id -eq $previousDeviceId) { $deviceIndex=$i; break }
+                        }
+                    }
+                    $refreshDeviceRows=$false
+                }
+                if ($deviceIndex -ge $deviceRows.Count) { $deviceIndex=0 }
+                Show-WinSecDevicePage -Rows $deviceRows -Index $deviceIndex -LocalDevice $localDevice -Notice $deviceNotice -Session $session
                 $answer=Read-WinSecInput -Hints @('Enter: open highlighted device. Or type its number + Enter.','[Up/Down] Select | [F2] Rename | [Supr] Delete device + snapshots') -Shortcuts '+q' -Actions @('Rename','Delete','Up','Down') -NoLeadingSpace -MessageArea $session.MessageArea
                 $deviceNotice=''
                 if ($answer.Text -eq 'q') { $quit=$true; continue }
@@ -243,16 +336,17 @@ function Invoke-WinSecMenu {
                 }
                 $action=if ($answer.PSObject.Properties['Action']) {$answer.Action} else {''}
                 if ($action -in @('Up','Down')) {
-                    if ($devices.Count -gt 0) { $deviceIndex=($deviceIndex+$(if ($action -eq 'Up') {$devices.Count-1} else {1})) % $devices.Count }
+                    if ($deviceRows.Count -gt 0) { $deviceIndex=($deviceIndex+$(if ($action -eq 'Up') {$deviceRows.Count-1} else {1})) % $deviceRows.Count }
                     continue
                 }
                 try {
                     if ($answer.Text -eq '+') {
-                        $inventory=Register-WinSecDevice -OutputRoot $session.OutputRoot -LocalDevice $localDevice -Session $session
+                        [void](Register-WinSecDevice -OutputRoot $session.OutputRoot -LocalDevice $localDevice -Session $session)
+                        $deviceRows=@(); $refreshDeviceRows=$true
                         $deviceIndex=0; continue
                     }
-                    if ($devices.Count -eq 0) { continue }
-                    $selected=$devices[$deviceIndex]
+                    if ($deviceRows.Count -eq 0) { continue }
+                    $selected=$deviceRows[$deviceIndex].Device
                     if ($action -in @('Rename','Delete')) {
                         Clear-Host
                         Show-WinSecBanner
@@ -260,7 +354,8 @@ function Invoke-WinSecMenu {
                         if ($action -eq 'Rename') {
                             $edit=Read-WinSecInput -Hints @('New display name (1-80 characters):') -Footer '[Esc] Cancel | [Enter] Save'
                             if (-not $edit.Cancelled -and -not $edit.HelpRequested) {
-                                $inventory=Rename-WinSecDevice -OutputRoot $session.OutputRoot -DeviceId $selected.id -Name $edit.Text
+                                [void](Rename-WinSecDevice -OutputRoot $session.OutputRoot -DeviceId $selected.id -Name $edit.Text)
+                                $refreshDeviceRows=$true
                                 if ($session.DeviceId -eq $selected.id) { $session.DeviceName=$edit.Text.Trim() }
                             }
                         } else {
@@ -271,7 +366,8 @@ function Invoke-WinSecMenu {
                             if (-not $confirmation.Cancelled -and -not $confirmation.HelpRequested) {
                                 if ($confirmation.Text -cne $selected.host) { throw 'Hostname does not match. Nothing deleted.' }
                                 if ($session.DeviceId -eq $selected.id) { Close-WinSecSession $session }
-                                $inventory=Remove-WinSecDeviceData -OutputRoot $session.OutputRoot -DeviceId $selected.id -Confirmation $confirmation.Text
+                                [void](Remove-WinSecDeviceData -OutputRoot $session.OutputRoot -DeviceId $selected.id -Confirmation $confirmation.Text)
+                                $refreshDeviceRows=$true
                                 Add-WinSecNotification -Session $session -Message ('Device and snapshots deleted: '+$selected.name)
                             }
                         }
@@ -279,11 +375,11 @@ function Invoke-WinSecMenu {
                     }
                     $number=0
                     if ([int]::TryParse($answer.Text,[ref]$number)) {
-                        if ($number -lt 1 -or $number -gt $devices.Count) {
-                            $deviceNotice='Invalid device number. Use 1-'+$devices.Count+'.'; continue
+                        if ($number -lt 1 -or $number -gt $deviceRows.Count) {
+                            $deviceNotice='Invalid device number. Use 1-'+$deviceRows.Count+'.'; continue
                         }
                         $deviceIndex=$number-1
-                        $selected=$devices[$deviceIndex]
+                        $selected=$deviceRows[$deviceIndex].Device
                     } elseif ($answer.Text) { $deviceNotice='Use Up/Down + Enter, a device number + Enter, F2 or Supr.'; continue }
                     if ($session.Closed -or $session.DeviceId -ne $selected.id) {
                         Close-WinSecSession $session
@@ -291,6 +387,12 @@ function Invoke-WinSecMenu {
                         $session=New-WinSecSession -OutputRoot $root
                     }
                     Open-WinSecDeviceHistory -Session $session -DeviceId $selected.id
+                    if ($null -ne $startupContext) {
+                        if ($selected.id -eq $startupDeviceId) {
+                            $session.Snapshot=$startupContext.Path
+                            $session.Context=$startupContext
+                        } else { $startupContext=$null }
+                    }
                     $session.DeviceId=$selected.id; $session.DeviceName=$selected.name
                     $view='main'; $domain='all'; $agent=$null
                 } catch { $deviceNotice=$_.Exception.Message }
@@ -310,7 +412,7 @@ function Invoke-WinSecMenu {
             $answer=Read-WinSecInput -Hints @(Get-WinSecHint -Session $session -Domain $domain -Collector $collectorId -View $hintView) -Shortcuts $shortcuts -NoLeadingSpace -CompleteCommands -CompletionDomain $domain -CompletionCollector $collectorId -MessageArea $session.MessageArea
             if ($answer.Cancelled) {
                 switch ($view) {
-                    'main' { $view='devices' }
+                    'main' { $refreshDeviceRows=$true; $view='devices' }
                     'section' { $view='main'; $domain='all'; $agent=$null }
                     'control' { $view='section'; $agent=$null }
                     'framework' { $view='control' }
@@ -346,7 +448,10 @@ function Invoke-WinSecMenu {
                     $parameters=@{ Correlation=[int]$text; NoBanner=$true; Session=$session }
                 } else {
                     $parameters=ConvertFrom-WinSecInputCommand -Text $text
-                    if ($parameters.Count -eq 0) { throw 'Pulsa F1 para consultar los comandos disponibles.' }
+                    if (-not ($parameters['Scan'] -or $parameters['Analyze'] -or $parameters['Correlate'] -or
+                        $parameters.ContainsKey('Correlation') -or $parameters['List'] -or $parameters['Report'])) {
+                        throw 'Indica una operacion. Pulsa F1 para consultar los comandos disponibles.'
+                    }
                     $parameters.Session=$session
                     $parameters.NoBanner=$true
                 }
@@ -358,6 +463,9 @@ function Invoke-WinSecMenu {
                     Show-WinSecBanner
                 }
                 if (-not $isScan -and $parameters.ContainsKey('Analyze')) {
+                    if ($null -ne $startupContext -and -not $parameters.ContainsKey('Snapshot')) {
+                        $parameters.Snapshot=$startupContext.Path
+                    }
                     $decision=Confirm-WinSecAnalysisEvidence -Session $session -Parameters $parameters
                     if ($decision -eq 'Quit') { $quit=$true; continue }
                     if ($decision -eq 'Cancelled') { continue }
@@ -366,6 +474,8 @@ function Invoke-WinSecMenu {
             } catch {
                 Add-WinSecWarning -Session $session -Message $_.Exception.Message
                 continue
+            } finally {
+                if ($session.RunId) { $startupContext=$null }
             }
             if ($isScan) {
                 if ($null -ne $scanSelection) {
@@ -379,7 +489,7 @@ function Invoke-WinSecMenu {
             if ($view -eq 'framework') { $view='control' }
         }
     } finally {
-        Close-WinSecSession $session
+        Close-WinSecSession $session -AllowBusyExit
     }
     Clear-Host
     Write-Host 'Exiting Winsec-Analyzer.'

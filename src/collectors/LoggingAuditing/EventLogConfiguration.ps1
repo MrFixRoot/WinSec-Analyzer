@@ -8,10 +8,13 @@
     foreach ($name in $names) {
         try {
             $log=Get-WinEvent -ListLog $name -ErrorAction Stop
-            $logs+=,(Select-WinSecProperties $log @('LogName','IsEnabled','MaximumSizeInBytes','RecordCount','LogMode','LogType','IsClassicLog'))
-        } catch { $warnings.Add('Event log '+$name+': '+$_.Exception.Message) }
+            $record=Select-WinSecProperties $log @('LogName','IsEnabled','MaximumSizeInBytes','RecordCount','LogMode','LogType','IsClassicLog')
+            if ($record['LogName'] -is [string] -and $record['LogName'] -ieq $name) {
+                $logs+=,$record
+            } else { $warnings.Add('Event log '+$name+': no se obtuvieron metadatos del canal solicitado.') }
+        } catch { $warnings.Add('Event log '+$name+': '+$_.CategoryInfo.Category) }
     }
     $data.logs=@($logs)
-    $state=if ($data.Count -eq 0) { 'ERROR' } else { 'COMPLETED' }
+    $state=if ($logs.Count -eq 0) { 'ERROR' } else { 'COMPLETED' }
     return (New-WinSecPayload -Data $data -Sources @('Get-WinEvent -ListLog') -Warnings @($warnings.ToArray()) -Status $state)
 }

@@ -12,10 +12,10 @@
                 $members+=@((Get-LocalGroupMember -Group $g -ErrorAction Stop) | ForEach-Object {
                     [ordered]@{ group=$g.Name; member=(Select-WinSecProperties $_ @('Name','SID','PrincipalSource','ObjectClass')) }
                 })
-            } catch { $warnings.Add(('Group {0}: {1}' -f $g.Name,$_.Exception.Message)) }
+            } catch { $warnings.Add('Get-LocalGroupMember: '+$_.CategoryInfo.Category) }
         }
         $data.memberships=$members
-    } catch { $warnings.Add('Get-LocalGroup: '+$_.Exception.Message) }
+    } catch { $warnings.Add('Get-LocalGroup: '+$_.CategoryInfo.Category) }
     $state=if ($data.Count -eq 0) { 'ERROR' } else { 'COMPLETED' }
     return (New-WinSecPayload -Data $data -Sources @('Get-LocalGroup','Get-LocalGroupMember') -Warnings @($warnings.ToArray()) -Status $state)
 }

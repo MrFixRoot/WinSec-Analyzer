@@ -1,0 +1,1360 @@
+{
+  "kind": "WINSEC_REGISTRY_PILOT_DEFINITIONS_1",
+  "version": "0.1.0-draft.1",
+  "state": "SYNTHETIC_DESIGN_ONLY",
+  "canonicalWriterEnabled": false,
+  "formatIsNotEvidence3": true,
+  "sources": [
+    {
+      "id": "uac.policies",
+      "collector": "UAC",
+      "domain": "SystemSecurity",
+      "dataProperty": "policies",
+      "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "EnableLUA",
+        "ConsentPromptBehaviorAdmin",
+        "ConsentPromptBehaviorUser",
+        "PromptOnSecureDesktop",
+        "FilterAdministratorToken",
+        "EnableInstallerDetection",
+        "EnableSecureUIAPaths",
+        "EnableVirtualization",
+        "ValidateAdminCodeSignatures",
+        "LocalAccountTokenFilterPolicy"
+      ],
+      "nativeQueriesImplemented": false
+    },
+    {
+      "id": "systemHardening.lsa",
+      "collector": "SystemHardening",
+      "domain": "ServicesHardening",
+      "dataProperty": "lsa",
+      "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "RunAsPPL",
+        "RunAsPPLBoot",
+        "LimitBlankPasswordUse",
+        "RestrictAnonymous",
+        "RestrictAnonymousSAM",
+        "NoLMHash",
+        "DisableDomainCreds",
+        "EveryoneIncludesAnonymous",
+        "LmCompatibilityLevel"
+      ],
+      "nativeQueriesImplemented": false
+    },
+    {
+      "id": "systemHardening.wdigest",
+      "collector": "SystemHardening",
+      "domain": "ServicesHardening",
+      "dataProperty": "wdigest",
+      "path": "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\SecurityProviders\\WDigest",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "UseLogonCredential"
+      ],
+      "nativeQueriesImplemented": false
+    },
+    {
+      "id": "systemHardening.autorun",
+      "collector": "SystemHardening",
+      "domain": "ServicesHardening",
+      "dataProperty": "autorun",
+      "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "NoDriveTypeAutoRun",
+        "NoAutorun"
+      ],
+      "nativeQueriesImplemented": false
+    },
+    {
+      "id": "systemHardening.removableStorage",
+      "collector": "SystemHardening",
+      "domain": "ServicesHardening",
+      "dataProperty": "removableStorage",
+      "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\RemovableStorageDevices",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "Deny_All"
+      ],
+      "nativeQueriesImplemented": false
+    },
+    {
+      "id": "systemHardening.remoteAssistance",
+      "collector": "SystemHardening",
+      "domain": "ServicesHardening",
+      "dataProperty": "remoteAssistance",
+      "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "fAllowToGetHelp",
+        "fAllowUnsolicited"
+      ],
+      "nativeQueriesImplemented": false
+    },
+    {
+      "id": "smartScreen.explorer",
+      "collector": "SmartScreen",
+      "domain": "SystemSecurity",
+      "dataProperty": "explorer",
+      "path": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "SmartScreenEnabled"
+      ],
+      "nativeQueriesImplemented": false
+    },
+    {
+      "id": "smartScreen.policy",
+      "collector": "SmartScreen",
+      "domain": "SystemSecurity",
+      "dataProperty": "policy",
+      "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "EnableSmartScreen",
+        "ShellSmartScreenLevel"
+      ],
+      "nativeQueriesImplemented": false
+    },
+    {
+      "id": "smartScreen.edge",
+      "collector": "SmartScreen",
+      "domain": "SystemSecurity",
+      "dataProperty": "edge",
+      "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Edge",
+      "scope": "MACHINE",
+      "registryView": "Registry64",
+      "viewValidation": "PROPOSED_NOT_NATIVE_VERIFIED",
+      "operation": "READ_ONLY_PLANNED_NOT_IMPLEMENTED",
+      "valueNames": [
+        "SmartScreenEnabled",
+        "SmartScreenPuaEnabled"
+      ],
+      "nativeQueriesImplemented": false
+    }
+  ],
+  "properties": [
+    {
+      "id": "windows.uac.policies.enableLUA",
+      "collector": "UAC",
+      "description": "Configuracion de Admin Approval Mode.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "EnableLUA",
+      "valuePointer": "/datasets/uac.policies/values/EnableLUA",
+      "legacyPointer": "/data/policies/values/EnableLUA",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.consentPromptBehaviorAdmin",
+      "collector": "UAC",
+      "description": "Comportamiento configurado del aviso para administradores.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "ConsentPromptBehaviorAdmin",
+      "valuePointer": "/datasets/uac.policies/values/ConsentPromptBehaviorAdmin",
+      "legacyPointer": "/data/policies/values/ConsentPromptBehaviorAdmin",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.consentPromptBehaviorUser",
+      "collector": "UAC",
+      "description": "Comportamiento configurado del aviso para usuarios estandar.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "ConsentPromptBehaviorUser",
+      "valuePointer": "/datasets/uac.policies/values/ConsentPromptBehaviorUser",
+      "legacyPointer": "/data/policies/values/ConsentPromptBehaviorUser",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.promptOnSecureDesktop",
+      "collector": "UAC",
+      "description": "Configuracion del escritorio seguro para avisos.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "PromptOnSecureDesktop",
+      "valuePointer": "/datasets/uac.policies/values/PromptOnSecureDesktop",
+      "legacyPointer": "/data/policies/values/PromptOnSecureDesktop",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.filterAdministratorToken",
+      "collector": "UAC",
+      "description": "Configuracion del token de la cuenta Administrator integrada.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "FilterAdministratorToken",
+      "valuePointer": "/datasets/uac.policies/values/FilterAdministratorToken",
+      "legacyPointer": "/data/policies/values/FilterAdministratorToken",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.enableInstallerDetection",
+      "collector": "UAC",
+      "description": "Configuracion de deteccion de instaladores.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "EnableInstallerDetection",
+      "valuePointer": "/datasets/uac.policies/values/EnableInstallerDetection",
+      "legacyPointer": "/data/policies/values/EnableInstallerDetection",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.enableSecureUIAPaths",
+      "collector": "UAC",
+      "description": "Configuracion de ubicaciones de aplicaciones UIAccess.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "EnableSecureUIAPaths",
+      "valuePointer": "/datasets/uac.policies/values/EnableSecureUIAPaths",
+      "legacyPointer": "/data/policies/values/EnableSecureUIAPaths",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.enableVirtualization",
+      "collector": "UAC",
+      "description": "Configuracion de virtualizacion de escrituras por aplicacion.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "EnableVirtualization",
+      "valuePointer": "/datasets/uac.policies/values/EnableVirtualization",
+      "legacyPointer": "/data/policies/values/EnableVirtualization",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.validateAdminCodeSignatures",
+      "collector": "UAC",
+      "description": "Configuracion de validacion de firmas para elevacion.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "ValidateAdminCodeSignatures",
+      "valuePointer": "/datasets/uac.policies/values/ValidateAdminCodeSignatures",
+      "legacyPointer": "/data/policies/values/ValidateAdminCodeSignatures",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.uac.policies.localAccountTokenFilterPolicy",
+      "collector": "UAC",
+      "description": "Valor reportado de filtrado de token de cuentas locales; no prueba acceso remoto.",
+      "sourceRef": "uac.policies",
+      "nativeProperty": "LocalAccountTokenFilterPolicy",
+      "valuePointer": "/datasets/uac.policies/values/LocalAccountTokenFilterPolicy",
+      "legacyPointer": "/data/policies/values/LocalAccountTokenFilterPolicy",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.runAsPPL",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: RunAsPPL.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "RunAsPPL",
+      "valuePointer": "/datasets/systemHardening.lsa/values/RunAsPPL",
+      "legacyPointer": "/data/lsa/values/RunAsPPL",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.runAsPPLBoot",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: RunAsPPLBoot.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "RunAsPPLBoot",
+      "valuePointer": "/datasets/systemHardening.lsa/values/RunAsPPLBoot",
+      "legacyPointer": "/data/lsa/values/RunAsPPLBoot",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.limitBlankPasswordUse",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: LimitBlankPasswordUse.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "LimitBlankPasswordUse",
+      "valuePointer": "/datasets/systemHardening.lsa/values/LimitBlankPasswordUse",
+      "legacyPointer": "/data/lsa/values/LimitBlankPasswordUse",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.restrictAnonymous",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: RestrictAnonymous.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "RestrictAnonymous",
+      "valuePointer": "/datasets/systemHardening.lsa/values/RestrictAnonymous",
+      "legacyPointer": "/data/lsa/values/RestrictAnonymous",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.restrictAnonymousSAM",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: RestrictAnonymousSAM.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "RestrictAnonymousSAM",
+      "valuePointer": "/datasets/systemHardening.lsa/values/RestrictAnonymousSAM",
+      "legacyPointer": "/data/lsa/values/RestrictAnonymousSAM",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.noLMHash",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: NoLMHash.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "NoLMHash",
+      "valuePointer": "/datasets/systemHardening.lsa/values/NoLMHash",
+      "legacyPointer": "/data/lsa/values/NoLMHash",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.disableDomainCreds",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: DisableDomainCreds.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "DisableDomainCreds",
+      "valuePointer": "/datasets/systemHardening.lsa/values/DisableDomainCreds",
+      "legacyPointer": "/data/lsa/values/DisableDomainCreds",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.everyoneIncludesAnonymous",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: EveryoneIncludesAnonymous.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "EveryoneIncludesAnonymous",
+      "valuePointer": "/datasets/systemHardening.lsa/values/EveryoneIncludesAnonymous",
+      "legacyPointer": "/data/lsa/values/EveryoneIncludesAnonymous",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.lsa.lmCompatibilityLevel",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de LSA: LmCompatibilityLevel.",
+      "sourceRef": "systemHardening.lsa",
+      "nativeProperty": "LmCompatibilityLevel",
+      "valuePointer": "/datasets/systemHardening.lsa/values/LmCompatibilityLevel",
+      "legacyPointer": "/data/lsa/values/LmCompatibilityLevel",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.wdigest.useLogonCredential",
+      "collector": "SystemHardening",
+      "description": "Configuracion reportada de WDigest; no contiene credenciales.",
+      "sourceRef": "systemHardening.wdigest",
+      "nativeProperty": "UseLogonCredential",
+      "valuePointer": "/datasets/systemHardening.wdigest/values/UseLogonCredential",
+      "legacyPointer": "/data/wdigest/values/UseLogonCredential",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.autorun.noDriveTypeAutoRun",
+      "collector": "SystemHardening",
+      "description": "Mascara configurada de tipos de unidad para AutoRun.",
+      "sourceRef": "systemHardening.autorun",
+      "nativeProperty": "NoDriveTypeAutoRun",
+      "valuePointer": "/datasets/systemHardening.autorun/values/NoDriveTypeAutoRun",
+      "legacyPointer": "/data/autorun/values/NoDriveTypeAutoRun",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.autorun.noAutorun",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de politica AutoRun.",
+      "sourceRef": "systemHardening.autorun",
+      "nativeProperty": "NoAutorun",
+      "valuePointer": "/datasets/systemHardening.autorun/values/NoAutorun",
+      "legacyPointer": "/data/autorun/values/NoAutorun",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.removableStorage.deny_All",
+      "collector": "SystemHardening",
+      "description": "Valor configurado de acceso a almacenamiento extraible.",
+      "sourceRef": "systemHardening.removableStorage",
+      "nativeProperty": "Deny_All",
+      "valuePointer": "/datasets/systemHardening.removableStorage/values/Deny_All",
+      "legacyPointer": "/data/removableStorage/values/Deny_All",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.remoteAssistance.fAllowToGetHelp",
+      "collector": "SystemHardening",
+      "description": "Configuracion reportada de asistencia remota solicitada.",
+      "sourceRef": "systemHardening.remoteAssistance",
+      "nativeProperty": "fAllowToGetHelp",
+      "valuePointer": "/datasets/systemHardening.remoteAssistance/values/fAllowToGetHelp",
+      "legacyPointer": "/data/remoteAssistance/values/fAllowToGetHelp",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.systemHardening.remoteAssistance.fAllowUnsolicited",
+      "collector": "SystemHardening",
+      "description": "Configuracion reportada de asistencia remota ofrecida.",
+      "sourceRef": "systemHardening.remoteAssistance",
+      "nativeProperty": "fAllowUnsolicited",
+      "valuePointer": "/datasets/systemHardening.remoteAssistance/values/fAllowUnsolicited",
+      "legacyPointer": "/data/remoteAssistance/values/fAllowUnsolicited",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.smartScreen.explorer.smartScreenEnabled",
+      "collector": "SmartScreen",
+      "description": "Configuracion reportada de SmartScreen en Explorer; origen legado no equivale a politica efectiva.",
+      "sourceRef": "smartScreen.explorer",
+      "nativeProperty": "SmartScreenEnabled",
+      "valuePointer": "/datasets/smartScreen.explorer/values/SmartScreenEnabled",
+      "legacyPointer": "/data/explorer/values/SmartScreenEnabled",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.smartScreen.policy.enableSmartScreen",
+      "collector": "SmartScreen",
+      "description": "Valor configurado de politica SmartScreen del sistema.",
+      "sourceRef": "smartScreen.policy",
+      "nativeProperty": "EnableSmartScreen",
+      "valuePointer": "/datasets/smartScreen.policy/values/EnableSmartScreen",
+      "legacyPointer": "/data/policy/values/EnableSmartScreen",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.smartScreen.policy.shellSmartScreenLevel",
+      "collector": "SmartScreen",
+      "description": "Nivel configurado de la politica SmartScreen del shell.",
+      "sourceRef": "smartScreen.policy",
+      "nativeProperty": "ShellSmartScreenLevel",
+      "valuePointer": "/datasets/smartScreen.policy/values/ShellSmartScreenLevel",
+      "legacyPointer": "/data/policy/values/ShellSmartScreenLevel",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    },
+    {
+      "id": "windows.smartScreen.edge.smartScreenEnabled",
+      "collector": "SmartScreen",
+      "description": "Politica obligatoria configurada de SmartScreen en Edge.",
+      "sourceRef": "smartScreen.edge",
+      "nativeProperty": "SmartScreenEnabled",
+      "valuePointer": "/datasets/smartScreen.edge/values/SmartScreenEnabled",
+      "legacyPointer": "/data/edge/values/SmartScreenEnabled",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "GENERAL_POLICY_REFERENCE_ONLY",
+        "references": [
+          "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/smartscreenenabled"
+        ]
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless",
+      "documentedRegistryKind": "DWord"
+    },
+    {
+      "id": "windows.smartScreen.edge.smartScreenPuaEnabled",
+      "collector": "SmartScreen",
+      "description": "Politica configurada de aplicaciones potencialmente no deseadas en Edge.",
+      "sourceRef": "smartScreen.edge",
+      "nativeProperty": "SmartScreenPuaEnabled",
+      "valuePointer": "/datasets/smartScreen.edge/values/SmartScreenPuaEnabled",
+      "legacyPointer": "/data/edge/values/SmartScreenPuaEnabled",
+      "cardinality": {
+        "perSource": {
+          "min": 0,
+          "max": 1
+        },
+        "shape": "PRESERVE_NULL_SCALAR_ARRAY_0_1_N"
+      },
+      "admittedValues": {
+        "known": null,
+        "extensible": true,
+        "unknownHandling": "PRESERVE_TYPED_VALUE_UNINTERPRETED_NO_DEFAULT_NO_POLICY_INTERPRETATION"
+      },
+      "evidenceNature": "CONFIGURATION_REPORTED_NOT_EFFECTIVE_POLICY",
+      "documentation": {
+        "review": "PROPERTY_SPECIFIC_REVIEW_PENDING",
+        "references": []
+      },
+      "development": {
+        "specification": "DRAFT",
+        "implementation": "SIMULATOR_ONLY",
+        "validation": "NATIVE_NOT_RUN"
+      },
+      "privacy": {
+        "allowlisted": true,
+        "collectSecrets": false
+      },
+      "compatibilityRef": "windows11.machine",
+      "typeModelRef": "registry.nativeValue",
+      "validationRef": "registry.lossless"
+    }
+  ],
+  "compatibilityProfiles": {
+    "windows11.machine": {
+      "target": "Windows11_DESKTOP",
+      "minimumBuild": 22000,
+      "productType": 1,
+      "editionBuildProviderAvailability": "NOT_VERIFIED",
+      "osContextRef": "manifest.os",
+      "windowsValidation": []
+    }
+  },
+  "typeModels": {
+    "registry.nativeValue": {
+      "representationModel": "SHARED_NATIVE_DESCRIPTOR",
+      "permittedEncoding": [
+        "LITERAL",
+        "INTEGER"
+      ],
+      "nativeType": "PROVIDER_REPORTED_NOT_ASSUMED",
+      "registryKind": "PROVIDER_REPORTED_REQUIRED_FOR_PRESENT_VALUE"
+    }
+  },
+  "validationProfiles": {
+    "registry.lossless": [
+      "ALLOWLIST_EXACT_SOURCE_AND_VALUE_NAME",
+      "STATE_AND_VALUE_PRESENCE_AGREE",
+      "NATIVE_TYPE_AND_SHAPE_PRESERVED",
+      "REGISTRY_KIND_REPORTED_NOT_INFERRED",
+      "SOURCE_RUN_SCOPE_VIEW_BINDING",
+      "LEGACY_GROUP_PATH_EXISTS_VALUES_PRESERVED_OR_PROJECTION_BLOCKED",
+      "NO_DEFAULT_POLICY_OR_COMPLIANCE_INFERENCE"
+    ]
+  }
+}

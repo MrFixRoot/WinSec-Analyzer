@@ -25,6 +25,44 @@ try {
             try { & $Action } catch { $threw=$true }
             Assert-Test $threw $Message
         }
+        function New-TestRawUI {
+            param([int]$MaxWidth,[int]$MaxHeight,[int]$BufferHeight)
+            $ui=[pscustomobject]@{
+                MaxPhysicalWindowSize=[System.Management.Automation.Host.Size]::new($MaxWidth,$MaxHeight)
+                CurrentWindow=[System.Management.Automation.Host.Size]::new(80,25)
+                CurrentBuffer=[System.Management.Automation.Host.Size]::new(80,$BufferHeight)
+                ResizeAttempts=0
+                RejectResize=$false
+            }
+            $ui | Add-Member -MemberType ScriptProperty -Name BufferSize -Value { $this.CurrentBuffer } -SecondValue { $this.CurrentBuffer=$args[0] }
+            $ui | Add-Member -MemberType ScriptProperty -Name WindowSize -Value { $this.CurrentWindow } -SecondValue {
+                $this.ResizeAttempts++
+                $size=$args[0]
+                if ($this.RejectResize -or $size.Width -gt $this.BufferSize.Width -or $size.Height -gt $this.BufferSize.Height) {
+                    throw 'Synthetic window resize rejected.'
+                }
+                $this.CurrentWindow=$size
+            }
+            return $ui
+        }
+
+        $ui=New-TestRawUI -MaxWidth 150 -MaxHeight 50 -BufferHeight 25
+        Set-WinSecDefaultWindowSize -RawUI $ui
+        Assert-Test ($ui.WindowSize.Width -eq 120 -and $ui.WindowSize.Height -eq 35) 'Opening the interactive menu must target 120 columns by 35 rows.'
+        Assert-Test ($ui.BufferSize.Width -eq 120 -and $ui.BufferSize.Height -eq 35) 'The buffer must grow before the window when both dimensions are too small.'
+        Set-WinSecDefaultWindowSize -RawUI $ui
+        Assert-Test ($ui.ResizeAttempts -eq 1) 'A window already at the target size must skip the resize.'
+
+        $ui=New-TestRawUI -MaxWidth 104 -MaxHeight 30 -BufferHeight 3000
+        Set-WinSecDefaultWindowSize -RawUI $ui
+        Assert-Test ($ui.WindowSize.Width -eq 104 -and $ui.WindowSize.Height -eq 30) 'The resize must respect the physical maximum on both axes.'
+        Assert-Test ($ui.BufferSize.Height -eq 3000) 'Resizing must preserve existing scrollback capacity.'
+
+        $ui=New-TestRawUI -MaxWidth 150 -MaxHeight 50 -BufferHeight 3000
+        $ui.RejectResize=$true
+        Set-WinSecDefaultWindowSize -RawUI $ui
+        Assert-Test ($ui.ResizeAttempts -eq 1 -and $ui.WindowSize.Width -eq 80) 'A host that rejects resizing must let the menu open with its current dimensions.'
+
         $script:osQueries=0; $script:collectorCalls=@{WindowsDefender=0;SMB=0}
         $script:nativeProgressCalls=0
         function Write-Progress {param($Activity,$Status,$PercentComplete,[switch]$Completed) $script:nativeProgressCalls++}
@@ -32,7 +70,7 @@ try {
             $script:osQueries++
             [pscustomobject]@{Edition='SYNTHETIC';Build=22000;Caption='SYNTHETIC';Arch='SYNTHETIC'}
         }
-        function Test-WinSecElevated { return $false }
+        function Test-WinSecElevated { return $true }
         function Get-WinSecLocalDevice {
             [pscustomobject]@{
                 id=(Get-WinSecDeviceId $env:COMPUTERNAME);host=$env:COMPUTERNAME
@@ -177,24 +215,54 @@ try {
             Base=$correlationRoot
             Manifest=[pscustomobject]@{
                 schemaVersion='1';runId='SYNTHETIC_CORRELATION';host='SYNTHETIC';status='COMPLETED'
+                startedAtUtc='2026-01-01T00:00:00.0000000Z'
                 os=[pscustomobject]@{family='Windows11';edition='SYNTHETIC';build=22000;productType=1}
                 collectors=@()
             }
         }
         $rules=Get-Content (Join-Path $script:WinSecRoot 'config/correlation-rules/cross-domain.json') -Raw | ConvertFrom-Json
-        foreach ($id in @($rules.correlations.required | Sort-Object -Unique)) {
+        $correlationIds=@($rules.correlations.required+$rules.correlations.facts.collector | Sort-Object -Unique)
+        $correlationCatalog=@(Get-WinSecCatalog)
+        $observedAt=[datetime]::Parse($correlationContext.Manifest.startedAtUtc).ToUniversalTime()
+        foreach ($id in $correlationIds) {
             $path=Join-Path $correlationRoot ($id+'.json')
-            $null=Save-WinSecJson -Path $path -Value @{schemaVersion='1';collector=$id;status='COMPLETED';data=$correlationData}
-            $correlationContext.Manifest.collectors+= [pscustomobject]@{id=$id;status='COMPLETED';path=($id+'.json');sha256=(Get-WinSecHash $path)}
+            $domain=($correlationCatalog | Where-Object {$_.id -ceq $id}).domain
+            $observedAt=$observedAt.AddSeconds(1)
+            $stamp=$observedAt.ToString('o')
+            $document=@{schemaVersion='1';runId=$correlationContext.Manifest.runId;collector=$id;domain=$domain;
+                collectedAtUtc=$stamp;status='COMPLETED';data=$correlationData}
+            if ($id -ceq 'SystemHardening') {
+                # A required legacy document can omit its run and collector identifiers.
+                $document.Remove('runId')
+                $document.Remove('collector')
+            }
+            $null=Save-WinSecJson -Path $path -Value $document
+            $correlationContext.Manifest.collectors+= [pscustomobject]@{id=$id;domain=$domain;status='COMPLETED';path=($id+'.json');
+                sha256=(Get-WinSecHash $path);collectedAtUtc=$stamp}
         }
-        $correlated=Invoke-WinSecCorrelation -Context $correlationContext -Id 5
+        $queriesBefore=$script:osQueries
+        $originalEvidenceRead=${function:Get-WinSecEvidenceFile}
+        $script:correlationReads=New-Object 'System.Collections.Generic.List[object]'
+        function Get-WinSecEvidenceFile {
+            param($Context,[string]$CollectorId)
+            $script:correlationReads.Add([pscustomobject]@{Id=$CollectorId;Run=$Context.Manifest.runId;Base=$Context.Base})
+            & $originalEvidenceRead -Context $Context -CollectorId $CollectorId
+        }
+        try { $correlated=Invoke-WinSecCorrelation -Context $correlationContext -Id 5 }
+        finally { ${function:Get-WinSecEvidenceFile}=$originalEvidenceRead }
+        Assert-Test ($script:correlationReads.Count -eq $correlationIds.Count -and
+            (($script:correlationReads.Id | Sort-Object -Unique) -join ',') -ceq ($correlationIds -join ',') -and
+            @($script:correlationReads | Where-Object {$_.Run -cne $correlationContext.Manifest.runId -or $_.Base -cne $correlationRoot}).Count -eq 0) 'All four rules must share at most one evidence read per collector within the selected run.'
         Assert-Test (@($correlated.correlations).Count -eq 4) 'PLUS must execute all four correlations.'
-        Assert-Test (@($correlated.correlations | Where-Object {$_.status -ne 'REVIEW_REQUIRED'}).Count -eq 0) 'Optional display properties must not break complete correlations.'
+        Assert-Test (@($correlated.correlations | Where-Object {$_.status -ne 'REVIEW_REQUIRED'}).Count -eq 0) 'Distinct timestamps within one run and legacy metadata must preserve complete correlations.'
         $counts=@($correlated.correlations[0].facts | Where-Object {$_.label -eq 'TCP listening endpoints'})
         Assert-Test ($counts[0].available -and $counts[0].value -eq 0) 'Successfully collected empty arrays must remain available with count zero.'
+        $smbFact=($correlated.correlations[0].facts | Where-Object {$_.collector -ceq 'SMB'})
+        $auditFact=($correlated.correlations[1].facts | Where-Object {$_.collector -ceq 'AuditPolicy'})
+        Assert-Test ($smbFact.available -and $smbFact.value -is [bool] -and $smbFact.value -eq $false -and
+            $auditFact.available -and $auditFact.value -eq 0) 'Boolean false and numeric zero must remain available observations.'
         $correlationManifest=Join-Path $correlationRoot 'manifest.json'
         $null=Save-WinSecJson -Path $correlationManifest -Value $correlationContext.Manifest
-        $queriesBefore=$script:osQueries
         $manifestHash=Get-WinSecHash $correlationManifest
         $correlationEvents=New-WinSecSession -OutputRoot $testRoot
         winsec -r -Snapshot $correlationManifest -Session $correlationEvents -NoBanner 6>$null
@@ -233,10 +301,38 @@ try {
         }
         Assert-Throws {winsec -r -s -Snapshot $correlationManifest -NoBanner} 'Correlation cannot trigger collection.'
         Assert-Test ($script:osQueries -eq $queriesBefore) 'Correlation shortcuts must use saved JSON without querying Windows.'
-        $correlationData.service=$null
         $missingPath=Join-Path $correlationRoot 'WinRM.json'
-        $null=Save-WinSecJson -Path $missingPath -Value @{schemaVersion='1';collector='WinRM';status='PARTIAL';data=$correlationData}
-        ($correlationContext.Manifest.collectors | Where-Object {$_.id -eq 'WinRM'}).sha256=Get-WinSecHash $missingPath
+        $winrmEntry=($correlationContext.Manifest.collectors | Where-Object {$_.id -ceq 'WinRM'})
+        $winrmDocument=Get-Content -LiteralPath $missingPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($badHash in @($null,('a'*64))) {
+            $winrmEntry.sha256=$badHash
+            $bad=Invoke-WinSecCorrelation -Context $correlationContext -Id 1
+            $fact=($bad.correlations[0].facts | Where-Object {$_.collector -ceq 'WinRM'})
+            Assert-Test ($bad.correlations[0].status -ceq 'INSUFFICIENT_EVIDENCE' -and $bad.correlations[0].missing -ccontains 'WinRM' -and
+                -not $fact.available -and $null -eq $fact.value -and $fact.reason) 'Evidence with a missing or incorrect hash must not contribute facts.'
+        }
+        foreach ($case in @(@('runId','SYNTHETIC_OTHER_RUN'),@('collector','TCPListeners'),@('status','PARTIAL'))) {
+            $property=$winrmDocument.PSObject.Properties[$case[0]]
+            $previous=$property.Value
+            $property.Value=$case[1]
+            $null=Save-WinSecJson -Path $missingPath -Value $winrmDocument
+            $winrmEntry.sha256=Get-WinSecHash $missingPath
+            $bad=Invoke-WinSecCorrelation -Context $correlationContext -Id 1
+            $fact=($bad.correlations[0].facts | Where-Object {$_.collector -ceq 'WinRM'})
+            Assert-Test ($bad.correlations[0].status -ceq 'INSUFFICIENT_EVIDENCE' -and $bad.correlations[0].missing -ccontains 'WinRM:data.service.Status' -and
+                -not $fact.available -and $null -eq $fact.value -and $fact.reason) ('Matching bytes must not override mismatching '+$case[0]+' metadata.')
+            $property.Value=$previous
+        }
+        $winrmDocument.status='PARTIAL'
+        $winrmEntry.status='PARTIAL'
+        $null=Save-WinSecJson -Path $missingPath -Value $winrmDocument
+        $winrmEntry.sha256=Get-WinSecHash $missingPath
+        $part=Invoke-WinSecCorrelation -Context $correlationContext -Id 1
+        $fact=($part.correlations[0].facts | Where-Object {$_.collector -ceq 'WinRM'})
+        Assert-Test ($part.correlations[0].status -ceq 'REVIEW_REQUIRED' -and $fact.available -and $fact.value -ceq 'SYNTHETIC') 'A verified PARTIAL document can still contribute an available fact.'
+        $winrmDocument.data.service=$null
+        $null=Save-WinSecJson -Path $missingPath -Value $winrmDocument
+        $winrmEntry.sha256=Get-WinSecHash $missingPath
         $correlated=Invoke-WinSecCorrelation -Context $correlationContext -Id 1
         Assert-Test ($correlated.correlations[0].status -eq 'INSUFFICIENT_EVIDENCE') 'Missing required fact values must mean insufficient evidence.'
         Assert-Test (@($correlated.correlations[0].missing | Where-Object {$_ -eq 'WinRM:data.service.Status'}).Count -eq 1) 'Missing facts must identify the collector and property.'
@@ -247,6 +343,7 @@ try {
         foreach ($id in 2..4) {
             Assert-Test ((Get-WinSecHash (Join-Path $correlationDirectory $correlationNames[$id])) -eq $pairHashes[$id]) 'An individual correlation must preserve other pair files.'
         }
+        Assert-Test ($script:osQueries -eq $queriesBefore) 'Correlating incomplete or invalid saved evidence must never query Windows.'
 
         $parsed=ConvertFrom-WinSecInputCommand "winsec -a WindowsDefender -n -Snapshot 'C:\Synthetic path\manifest.json'"
         Assert-Test ($parsed.Analyze -eq 'WindowsDefender' -and $parsed.Nist -and $parsed.Snapshot -eq 'C:\Synthetic path\manifest.json') 'Literal commands and quoted paths must parse.'
@@ -480,7 +577,8 @@ try {
         Invoke-WinSecMenu -OutputRoot $testRoot
         Assert-Test (($script:views -join ',') -eq 'main,section,help,section,control,framework,control,section,main,correlations,main') 'F1 must open context help and Esc must return to the previous view.'
         Assert-Test ($script:answers.Count -eq 0) 'Q must exit without an extra confirmation.'
-        foreach ($text in @('','winsec -s | Out-Host','','winsec -s | Out-Host','winsec -s windowsDefender','q')) {
+        $missingOperation="winsec -Snapshot '"+$fresh.Snapshot.Replace("'","''")+"'"
+        foreach ($text in @('','winsec -s | Out-Host','',$missingOperation,'winsec -s windowsDefender','q')) {
             $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=$false;Text=$text})
         }
         $waitsBefore=$script:resultWaits
@@ -514,14 +612,63 @@ try {
         Assert-Test ($script:nativeProgressCalls -eq 0) 'Interactive scans must keep progress below the logo instead of using the native progress overlay.'
         Assert-Test ($script:views[$viewsBefore+1] -eq 'section:SystemSecurity' -and $script:views[$viewsBefore+3] -eq 'section:NetworkSecurity') 'Scan commands must reopen the selected section controls automatically.'
 
+        function Invoke-WinSecNamedAnalysis {
+            param($Framework,$Correlation,$Snapshot,$OutputRoot,$CollectorFilter,$DomainFilter)
+            $script:aliasAnalysis=[pscustomobject]@{Framework=$Framework;Collector=$CollectorFilter;Domain=$DomainFilter;Snapshot=$Snapshot}
+            $script:analysisCalls.Add($script:aliasAnalysis)
+        }
+        function Push-WinSecMenuFixture {
+            param([string[]]$Text)
+            foreach ($item in $Text) {
+                $script:answers.Enqueue([pscustomobject]@{Cancelled=($item -eq 'ESC');HelpRequested=$false;Text=$item})
+            }
+        }
+        $script:analysisCalls=New-Object 'System.Collections.Generic.List[object]'
+        $earlierPath=$uiContext.Path
+        $uiContext.Manifest.collectors | ForEach-Object { $_.collectedAtUtc='2026-01-01T00:00:00Z' }
+        [void](Save-WinSecJson -Path $earlierPath -Value $uiContext.Manifest)
+        $newer=New-WinSecSession -OutputRoot $testRoot
+        winsec -s windowsDefender -Session $newer -NoBanner 6>$null
+        Close-WinSecSession $newer
+        $localComputerName=$env:COMPUTERNAME
+        try {
+            $env:COMPUTERNAME='SYNTHETIC_OTHER_DEVICE'
+            [void](Register-WinSecDevice -OutputRoot $testRoot -LocalDevice (Get-WinSecLocalDevice))
+            $other=New-WinSecSession -OutputRoot $testRoot
+            winsec -s windowsDefender -Session $other -NoBanner 6>$null
+            Close-WinSecSession $other
+        } finally { $env:COMPUTERNAME=$localComputerName }
+        $earlierHash=Get-WinSecHash $earlierPath
+        $newerHash=Get-WinSecHash $newer.Snapshot
+        $callsBefore=$script:collectorCalls.WindowsDefender
+        $analyze='winsec -a windowsDefender -n'
+
+        Push-WinSecMenuFixture @('',$analyze,'ESC','q')
+        Invoke-WinSecMenu -OutputRoot $testRoot 6>$null
+        Assert-Test ($script:analysisCalls.Count -eq 1 -and $script:analysisCalls[0].Snapshot -eq $newer.Snapshot) 'Without a startup snapshot the menu must select the most recent evidence for the target.'
+
+        $script:analysisCalls.Clear()
+        Push-WinSecMenuFixture @('','ESC','2',$analyze,'ESC','ESC','1',$analyze,'ESC','q')
+        Invoke-WinSecMenu -OutputRoot $testRoot -Snapshot $earlierPath 6>$null
+        Assert-Test ($script:analysisCalls.Count -eq 2 -and $script:analysisCalls[0].Snapshot -eq $other.Snapshot -and
+            $script:analysisCalls[1].Snapshot -eq $newer.Snapshot) 'Switching devices must discard the startup preference and use each device''s history.'
+        Assert-Test ($script:collectorCalls.WindowsDefender -eq $callsBefore -and $script:answers.Count -eq 0) 'Selecting saved evidence across devices must neither collect nor consume extra input.'
+
+        $script:analysisCalls.Clear()
+        $override=$analyze+" -Snapshot '"+$newer.Snapshot.Replace("'","''")+"'"
+        Push-WinSecMenuFixture @('',$analyze,'ESC',$override,'ESC','1','1','a','n','ESC','winsec -s windowsDefender',$analyze,'ESC','q')
+        Invoke-WinSecMenu -OutputRoot $testRoot -Snapshot $uiContext.Base 6>$null
+        $newRun=$script:observedSession.Snapshot
+        Assert-Test ($script:analysisCalls.Count -eq 4 -and $script:analysisCalls[0].Snapshot -eq $earlierPath -and
+            $script:analysisCalls[1].Snapshot -eq $newer.Snapshot -and $script:analysisCalls[2].Snapshot -eq $earlierPath) 'Startup evidence must apply to typed and shortcut analysis, with a per-command explicit override.'
+        Assert-Test ($newRun -notin @($earlierPath,$newer.Snapshot) -and $script:analysisCalls[3].Snapshot -eq $newRun -and
+            $script:collectorCalls.WindowsDefender -eq $callsBefore+1 -and $script:answers.Count -eq 0) 'A manual scan must create a new run and restore automatic analysis selection.'
+        Assert-Test ((Get-WinSecHash $earlierPath) -eq $earlierHash -and (Get-WinSecHash $newer.Snapshot) -eq $newerHash) 'Changing the analysis snapshot must preserve earlier manifests.'
+
         function Invoke-WinSecCollection {
             param($Domain,$Collector,$OutputRoot,$Deep,$Session)
             $script:aliasRoute=[pscustomobject]@{Domain=$Domain;Collector=$Collector}
             return 'SYNTHETIC_PATH'
-        }
-        function Invoke-WinSecNamedAnalysis {
-            param($Framework,$Correlation,$Snapshot,$OutputRoot,$CollectorFilter,$DomainFilter)
-            $script:aliasAnalysis=[pscustomobject]@{Framework=$Framework;Collector=$CollectorFilter;Domain=$DomainFilter}
         }
         foreach ($pair in @(
             @('win-defender','WindowsDefender'),@('win-firewall','WindowsFirewall'),

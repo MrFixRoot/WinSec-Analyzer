@@ -28,10 +28,12 @@ volver a ejecutar consultas al equipo.
   configuracion.
 - **Windows PowerShell 5.1 (64 bits)** como referencia inicial; PowerShell 7
   requiere pruebas adicionales de compatibilidad de modulos.
-- Algunas fuentes requieren una consola elevada; un fallo debe registrarse, no
+- Ejecucion exclusivamente como administrador elevado, incluido el analisis
+  de capturas y los comandos publicos. Un fallo de fuente debe registrarse, no
   interpretarse como PASS ni como configuracion deshabilitada.
-- Modo de recoleccion `STANDARD`; `-Deep` esta expuesto, pero la diferenciacion
-  completa por volumen/tipo de fuente sigue en desarrollo.
+- La recoleccion usa `STANDARD` de forma predeterminada. `-Deep` agrega a
+  `WindowsFirewall` los tipos de interfaz del `ActiveStore` local. Los otros
+  collectors consultan las mismas fuentes en ambos modos.
 
 ## Por que separar Scan y Analyze
 
@@ -41,7 +43,7 @@ volver a ejecutar consultas al equipo.
    **no vuelve a consultar Windows**.
 3. **Correlate (`-r 1..4` o `-r` para todas)**: une configuraciones del MISMO
    snapshot, registra evidencia faltante y produce observaciones para revision.
-4. **Report (`-Report`)**: crea un indice JSON de lo recolectado y analizado.
+4. **Report (`-Report`)**: crea un indice JSON, HTML o CSV de lo recolectado y analizado.
 
 Un collector **no asigna PASS/FAIL**. Ese estado es exclusivo de reglas de
 WinSec Baseline explicitas, verificadas y compatibles con la edicion/perfil.
@@ -66,11 +68,9 @@ proteger secretos o evitar costes excesivos.
 
 ## Requisitos
 
-Windows 11 cliente, PowerShell 5.1, acceso a cmdlets locales de Windows;
-permisos de administrador recomendados para auditar mas fuentes. No se
+Windows 11 cliente, PowerShell 5.1, acceso a cmdlets locales de Windows y
+permisos de administrador elevados obligatorios. No se
 requiere acceso a Internet para escanear ni analizar JSON ya guardado.
-La prioridad actual es el mapeo NIST CSF 2.0; WinSec Baseline aun no incluye
-reglas activas.
 
 ## Instalacion
 
@@ -83,6 +83,39 @@ Import-Module .\WinSecAnalyzer.psm1 -Force
 .\run.ps1
 ```
 
+Desde una consola interactiva sin elevar, WinSec solicita autorizacion mediante
+UAC y relanza la aplicacion conservando los parametros y el directorio de trabajo.
+La politica efectiva del nuevo proceso debe permitir la carga de los scripts.
+Si solo la sesion actual tiene permiso para ejecutarlos, inicia primero una
+consola elevada con la politica aprobada para el entorno.
+La invocacion original termina sin ejecutar collectors. Si ya esta elevado,
+continua sin solicitar permisos otra vez. Si cancelas o falla la elevacion,
+WinSec finaliza con un mensaje de error; no reintenta automaticamente.
+El mismo requisito se aplica a `winsec` y a todos los comandos cortos importados.
+
+El menu interactivo solicita **120 columnas × 35 filas**, sujeto a los limites
+del host de consola. Para abrir una ventana nueva con ese tamano en Windows
+Terminal, ejecuta lo siguiente desde Windows PowerShell x64 elevado en la raiz
+del repositorio. [Opciones de Windows Terminal](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments)
+
+```powershell
+wt.exe -w new --size 120,35 new-tab -d "$PWD" "$PSHOME\powershell.exe" -NoProfile -File "$PWD\run.ps1"
+```
+
+Para tareas programadas o automatizacion, inicia PowerShell con un token ya
+elevado y usa `-NonInteractive`. WinSec no solicita UAC en este modo, con el
+host `-NonInteractive`, entrada/salida redirigida o un entorno CI detectado.
+Los hosts sin consola interactiva tambien requieren elevacion previa.
+
+```powershell
+.\run.ps1 -s system -NonInteractive
+```
+
+Sin elevacion previa, `run.ps1` devuelve el codigo 740; una cancelacion UAC
+devuelve 1223 y otros fallos devuelven un codigo distinto de cero.
+Los comandos importados generan un error terminante y establecen `$LASTEXITCODE`.
+El manifiesto conserva `elevated: true`, sin credenciales ni datos del token.
+
 ## Uso
 
 ### Menu y sesion interactiva
@@ -94,8 +127,32 @@ Import-Module .\WinSecAnalyzer.psm1 -Force
 Al iniciar el menu se valida Windows 11 y se registra el equipo local en
 `device/inventory.json`: hostname, fabricante, modelo, CPU y RAM. Si una
 fuente falla, se conserva lo disponible y se muestra su advertencia.
+Una propiedad que falla al leerse se notifica como error de lectura; un `null`
+devuelto correctamente por la fuente se conserva como tal.
+El contexto del SO conserva tambien `displayVersion`, `ubr` e
+`installationType`, tanto en el inventario como en el `manifest.json` de
+cada captura. `ubr` es numerico; los datos opcionales ausentes quedan en
+`null` con su advertencia. El contexto y el dispositivo se marcan `PARTIAL`
+cuando sus consultas generan advertencias.
+El selector muestra la version junto a cada dispositivo, por ejemplo
+`Windows 11 24H2`. Si falta en el inventario, consulta el ultimo snapshot
+guardado; si tampoco existe alli, muestra `Windows 11 (version unavailable)`.
+Cada fila muestra el numero de capturas guardadas y avisa si el historial
+esta incompleto, no se puede consultar o el equipo nunca se ha escaneado.
+Para el equipo seleccionado, el selector muestra el ultimo intento y el
+ultimo escaneo exitoso, con su estado y fecha y hora locales calculadas a partir del
+UTC guardado en los manifiestos. Un intento fallido conserva a la vista el
+ultimo exito registrado. El historial se actualiza al entrar al selector
+y despues de agregar, renombrar o borrar un dispositivo.
 No se guardan numeros de serie ni identificadores de CPU. El inventario tambien
 descubre equipos con capturas anteriores, sin crear un scan vacio.
+Si varias instancias actualizan el inventario, cada registro, cambio de nombre
+o eliminacion conserva las actualizaciones ya guardadas de los otros dispositivos.
+Mientras una instancia escanea, analiza, correlaciona o genera reportes de un
+dispositivo, otra no puede borrarlo ni iniciar esas operaciones para el mismo
+equipo en el mismo OutputRoot. Se muestra un aviso para reintentar al terminar;
+los otros dispositivos pueden seguir operando. Si la captura fue eliminada,
+un analisis o reporte pendiente no vuelve a crear su directorio.
 
 Usa las flechas para seleccionar un equipo y **Enter** para abrirlo.
 Tambien puedes escribir su numero y pulsar **Enter una sola vez** para abrirlo
@@ -130,6 +187,8 @@ Pulsa **F1** para la ayuda del contexto. No hay opciones principales 7, 8, 9 ni 
 
 - **Q / q** cierra la sesion desde las vistas de navegacion, limpia la consola y muestra
   `Exiting Winsec-Analyzer.`, sin confirmacion.
+  Si otra instancia ocupa el dispositivo, sale de la interfaz sin modificar
+  la captura que esa instancia esta utilizando.
 - **Esc** cancela la entrada sin ejecutarla o vuelve al nivel anterior.
 - Los numeros de secciones/controles y sus atajos funcionan sin Enter; los
   comandos y numeros de dispositivos escritos usan Enter.
@@ -185,15 +244,34 @@ Pulsa **F1** para la ayuda del contexto. No hay opciones principales 7, 8, 9 ni 
 El primer escaneo crea
 `device/Windows11_<Edition>_<Build>/<Host>/<UTC>_<runId>/`.
 Las demas secciones agregan evidencia al **mismo runId y manifest**.
-Cada collector conserva su JSON individual. Repetir un collector verifica
-su hash y reutiliza lo guardado, sin consultarlo otra vez ni sobrescribirlo.
-Esto incluye intentos parciales o fallidos que quedaron guardados.
+Cada collector conserva su JSON individual. Repetir un collector en el mismo
+modo verifica su SHA-256 y reutiliza ese archivo, incluidos los intentos
+parciales o fallidos que quedaron guardados. Si un collector seleccionado tiene
+otro modo o su modo individual no se puede confirmar, el comando requiere
+otra sesion o un escaneo independiente. Un collector nuevo puede agregarse en
+otro modo. El manifiesto registra `MIXED` cuando hay evidencia guardada de
+ambos modos en la captura.
 
-Al cerrar el run se registra `sessionState=CLOSED` y `finishedAtUtc`.
+Para una captura independiente con `-Deep`, ejecuta
+`./run.ps1 -s windowsFirewall -Deep -NonInteractive`. El bloque adicional
+conserva `InstanceID` e `InterfaceType` de hasta 2048 filas. El plazo de cinco
+segundos se comprueba durante la enumeracion. Los avisos distinguen el
+truncamiento, la fuente no disponible y los errores de consulta.
+[Microsoft Learn](https://learn.microsoft.com/en-us/powershell/module/netsecurity/get-netfirewallinterfacetypefilter?view=windowsserver2025-ps)
+
+Las advertencias de contexto marcan la captura `PARTIAL`; las advertencias
+de un collector marcan su evidencia `PARTIAL`, conservando los estados
+`ERROR` y `NOT_APPLICABLE` cuando corresponda. Si cambia un dato conocido
+de version, revision o tipo de instalacion, se requiere otra captura para
+evitar mezclar contextos de Windows distintos.
+
+Al cerrar un run disponible se registra `sessionState=CLOSED` y `finishedAtUtc`.
+Si el equipo esta ocupado, Q cierra solo la interfaz local y el manifiesto
+conserva su ultimo estado guardado; no se marca como cerrado sin guardarlo.
 Una apertura nueva del menu, cambiar de dispositivo o confirmar un reescaneo
 permite crear otra captura. Nunca se agrega evidencia a una captura historica;
 `collectedAtUtc` distingue el momento de cada control. Si el manifest fue
-eliminado, cerrar la sesion conserva su eliminacion.
+eliminado, incluso durante el cierre, no se vuelve a crear ni se recrea su directorio.
 
 ### Comandos del prompt y del entrypoint
 
@@ -211,7 +289,7 @@ winsec -s patch
 winsec -s windowsDefender     # Un solo control
 
 winsec -a windowsDefender -n   # NIST para este control
-winsec -a windowsDefender -w   # WinSec Baseline para este control
+winsec -a uac -w               # WinSec Baseline para UAC
 winsec -a network -n          # Una seccion
 winsec -a network -w
 
@@ -234,19 +312,39 @@ una, sin escribir esos signos en el comando.
 .\run.ps1 -a windowsDefender -n -Snapshot 'D:\WinSec-Private-Evidence\captura\manifest.json'
 .\run.ps1 -List
 .\run.ps1 -Report
+.\run.ps1 -Report -ReportFormat All -Snapshot 'D:\WinSec-Private-Evidence\captura\manifest.json'
 .\run.ps1 -Help
 .\run.ps1 network -Help
 ```
 
+`-ReportFormat` admite `Json` (predeterminado), `Html`, `Csv` o `All`.
+Los reportes se crean dentro de la captura elegida y no ejecutan nuevos escaneos.
+Las rutas relativas de `-Snapshot` y `-OutputRoot` usan el directorio actual de PowerShell.
+HTML incluye un resumen de integridad y el indice tecnico; CSV contiene sus filas.
+`VERIFIED` indica que el archivo coincide con el SHA-256 registrado;
+`MISMATCH`, `MISSING` y `UNVERIFIED` indican diferencia, ausencia o falta de hash valido.
+Los resultados derivados llevan `HASHED_DERIVED_OUTPUT`: se registra su hash actual.
+Estos estados no acreditan cumplimiento ni autentican al proveedor.
+En CSV, los textos que podrian interpretarse como formulas llevan un apostrofo inicial.
+
 En el menu, la ayuda se abre con la tecla F1, sin escribir `help` ni pulsar
 Enter. F1 tambien funciona al consultar resultados. Fuera del menu,
 `-Help` sigue disponible para consultar la ayuda desde PowerShell.
+
+Los mapas de ayuda general y por seccion se incluyen en `help/` como parte
+del proyecto. WinSec los lee para mostrar la ayuda; si falta un mapa, genera
+su contenido desde el catalogo.
 
 Analizar sin `-Snapshot` selecciona la captura mas reciente del control/seccion
 solicitado, segun su UTC de recoleccion. Las capturas anteriores quedan como
 historial; no se sustituyen los ultimos datos por otros mas antiguos para
 ocultar archivos faltantes. Cada analisis usa una sola captura y guarda alli
 su exportacion. `-Snapshot` permite elegir expresamente una captura historica.
+
+Si abres el menu con `-Snapshot`, selecciona en el inventario el equipo de esa
+captura. El menu la usa por defecto al analizar hasta que abras otro equipo o
+inicies una captura nueva. Un `-Snapshot` en el comando de analisis tiene
+preferencia para ese comando.
 
 Si faltan la captura o sus JSON registrados, el menu pregunta si deseas
 reescanear. **Y/S** confirma; **N**, Enter o Esc cancela el analisis.
@@ -257,8 +355,6 @@ analizar JSON no consulta Windows. La CLI fuera del menu no abre esta pregunta
 ni reescanea automaticamente.
 
 Las correlaciones usan la captura actual, sin mezclar sesiones.
-Al abrir el menu con una captura historica, esta puede analizarse; el primer
-escaneo crea una captura nueva.
 
 La ayuda muestra `winsec -a [section|control] -n|w` y los nombres disponibles:
 secciones en la ayuda general y controles del dominio en la ayuda de seccion
@@ -296,18 +392,24 @@ En los comandos cortos, `-a` es un switch porque el objetivo ya esta definido.
 
 Las opciones se presentan en orden alfabetico y se ejecutan por separado:
 
-- **NIST CSF 2.0 (`-n`):** prioridad actual del proyecto. Relaciona las
-  evidencias con categorias del marco y explica sus limites de cobertura.
-  `EVIDENCE_AVAILABLE` indica disponibilidad de evidencia; no acredita
-  cumplimiento, certificacion ni puntuacion NIST.
-- **WinSec Baseline (`-w`):** linea base propia para seleccionar configuraciones
-  importantes de Windows 11 a partir de documentacion tecnica y buenas practicas
-  de seguridad de distintas fuentes. Sus criterios se redactaran y verificaran
-  dentro del proyecto, con referencias documentadas y sin reproducir reglas de
-  terceros. Todavia no incluye reglas activas: devuelve `NOT_CONFIGURED` hasta
-  disponer de un conjunto propio verificado y aplicable a la edicion/perfil.
+- **NIST CSF 2.0 (`-n`):** relaciona evidencia local guardada con categorias
+  del marco. En cada categoria, `limitation` documenta el alcance de la
+  relacion y las subcategorias pertinentes. `evidence` muestra los collectors
+  del objetivo solicitado y sus estados en el snapshot elegido.
+  `EVIDENCE_AVAILABLE` indica que la evidencia de esos collectors en la captura
+  se verifico y esta registrada como `COMPLETED`. El resultado conserva
+  `score: null`.
+- **WinSec Baseline (`-w`):** la seleccion inicial para Windows 11 Pro cliente
+  comprueba el valor de configuracion de UAC (`EnableLUA`) y si SMBv1 esta
+  deshabilitado en el componente servidor local. El [paquete de reglas](config/baselines/WinSec/windows11-pro.json)
+  registra las fuentes tecnicas y las condiciones. Una observacion ausente,
+  parcial, invalida o con un valor inesperado da `NOT_ASSESSED`. Si ninguna
+  regla aplica al objetivo y al equipo del snapshot, devuelve `NOT_CONFIGURED`.
+  Las reglas fueron probadas con capturas sinteticas y el resultado conserva
+  `score: null`.
 
-Referencia del marco: [NIST CSF 2.0](https://www.nist.gov/cyberframework).
+El mapeo de `config/mappings/nist-csf-2.0.json` toma como referencia el apendice A
+de la publicacion final. [NIST CSWP 29](https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final)
 
 ## Correlaciones entre dominios
 
@@ -319,8 +421,9 @@ Referencia del marco: [NIST CSF 2.0](https://www.nist.gov/cyberframework).
 | 4 | System Security + Logging & Auditing | Defender, firewall y registros habilitados |
 | `winsec -r` | Todas | Ejecuta los cuatro conjuntos anteriores |
 
-Las correlaciones unen datos del **mismo snapshot**, no cruzan datos de
-momentos diferentes. Si falta evidencia, aparece `INSUFFICIENT_EVIDENCE`.
+Las correlaciones unen datos del **mismo snapshot**. Sus controles pueden
+haberse recolectado en distintos lotes del mismo run. Si falta evidencia,
+aparece `INSUFFICIENT_EVIDENCE`.
 La presencia de un puerto local no demuestra exposicion desde Internet.
 La ayuda de las opciones 1-4 muestra el numero y los dominios relacionados,
 por ejemplo `Correlacion 3: Network Security + Identity & Access`.
@@ -342,7 +445,7 @@ WinSec-Analyzer/
 │   ├── collectors/                  # Seis dominios, 32 collectors .ps1
 │   └── ui/                          # Banner/menu/estado
 ├── config/
-│   ├── baselines/WinSec/             # Ejemplo inactivo
+│   ├── baselines/WinSec/             # Reglas propias y ejemplo inactivo
 │   ├── baselines/local/           # Reglas locales propias ignoradas por Git
 │   ├── mappings/                   # NIST CSF 2.0
 │   └── correlation-rules/          # Cuatro correlaciones
@@ -391,6 +494,14 @@ Repetir un analisis actualiza su archivo derivado; conserva los JSON fuente y
 su manifest. No se crea la carpeta `analysis/`. El reporte incluye las nuevas
 rutas y sus hashes.
 
+La lectura admite los formatos de evidencia 1 y 2. La lectura del formato 3
+se limita a `WindowsFirewall`. Los snapshots historicos conservan sus archivos
+originales al leerlos. Una evidencia canonica necesita su paquete tecnico exacto,
+verificado por SHA-256,
+para interpretarse offline; si falta o es incompatible, el analisis informa
+el error sin consultar Windows para completar datos. Los escaneos actuales
+siguen guardando el formato existente.
+
 ## Licencia y responsabilidad
 
 El codigo de WinSec-Analyzer se distribuye bajo **Apache License 2.0
@@ -412,8 +523,8 @@ limitaciones de responsabilidad establecidas en LICENSE. El usuario debe evaluar
 su idoneidad y revisar los resultados; una captura no garantiza la seguridad
 del equipo ni acredita cumplimiento oficial.
 
-Los collectors son implementaciones propias. Los futuros criterios de WinSec
-Baseline se desarrollaran dentro del proyecto; las referencias tecnicas y
+Los collectors y los criterios de WinSec Baseline se desarrollan dentro del
+proyecto. Las referencias tecnicas y los
 materiales de terceros conservan sus propios terminos. El uso de NIST CSF 2.0
 sirve para relacionar evidencia y no implica aval, puntuacion ni certificacion
 oficial.

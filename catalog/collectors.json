@@ -43,7 +43,7 @@
         "Network port/address filters",
         "Application/service filters"
       ],
-      "deepNote": "Las reglas y los filtros pueden ser numerosos; se mantienen sin truncamiento silencioso."
+      "deepNote": "DEEP consulta tipos de interfaz del ActiveStore. Registra recortes por limite de 2048 filas o plazo cooperativo de 5 segundos, comprobado durante y al acabar la consulta."
     },
     {
       "id": "BitLocker",
@@ -115,7 +115,8 @@
       "description": "Virtualization-based security, Credential Guard y HVCI",
       "sources": [
         "Win32_DeviceGuard",
-        "Registry:DeviceGuard"
+        "Registry:DeviceGuard",
+        "Registry:LSA"
       ],
       "coverage": [
         "VBS",
@@ -182,7 +183,8 @@
       "description": "Servicio y listeners locales de WinRM",
       "sources": [
         "Get-Service",
-        "WSMan:"
+        "WSMan:",
+        "Registry:WinRM Service"
       ],
       "coverage": [
         "WinRM service",
@@ -501,14 +503,15 @@
       "description": "Indicadores locales de reinicio pendiente",
       "sources": [
         "Registry:WindowsUpdate RebootRequired",
-        "Registry:CBS RebootPending"
+        "Registry:CBS RebootPending",
+        "Registry:Session Manager"
       ],
       "coverage": [
         "Windows Update reboot required",
         "Component Based Servicing reboot",
         "Pending file rename indicator"
       ],
-      "deepNote": ""
+      "deepNote": "La lectura cubre solo estos tres indicadores locales de reinicio."
     }
   ]
 }

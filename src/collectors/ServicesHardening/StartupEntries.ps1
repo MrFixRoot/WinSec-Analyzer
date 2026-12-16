@@ -7,7 +7,7 @@
         $data.entries=@(Get-CimInstance Win32_StartupCommand -ErrorAction Stop | ForEach-Object {
             Select-WinSecProperties $_ @('Name','Location','UserSID')
         })
-    } catch { $warnings.Add('Startup entries: '+$_.Exception.Message) }
+    } catch { $warnings.Add('Startup entries: '+$_.CategoryInfo.Category) }
     $state=if ($data.Count -eq 0) { 'ERROR' } else { 'COMPLETED' }
     return (New-WinSecPayload -Data $data -Sources @('Win32_StartupCommand') -Warnings @($warnings.ToArray()) -Status $state)
 }

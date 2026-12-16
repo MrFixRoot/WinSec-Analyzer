@@ -14,7 +14,10 @@ function Get-WinSecHelpLines {
     $resolved=Resolve-WinSecDomain $Domain
     $sections=@(Get-WinSecSections)
     if ($resolved -eq 'all') {
-        @('# Ayuda de secciones','','Escanear todas las secciones:','    winsec -s','','Escanear secciones individuales (elige una):',
+        @('# Ayuda de secciones','','Ejecucion obligatoria como administrador elevado. En consola interactiva,',
+          'WinSec solicita UAC si hace falta; cancelar finaliza sin ejecutar collectors.',
+          'Automatizacion: proceso ya elevado y -NonInteractive; no se solicita UAC.',
+          '','Escanear todas las secciones:','    winsec -s','','Escanear secciones individuales (elige una):',
           ('    winsec -s ['+(($sections | ForEach-Object {$_.Command}) -join '|')+']'),
           '','Analizar una seccion o un control:','    winsec -a [section|control] -n|w',
           '    Elige un nombre y una opcion; no escribas los corchetes ni |.',
@@ -28,16 +31,17 @@ function Get-WinSecHelpLines {
             '    winsec -r {0}' -f $rule.id
         }
         @('Correlacion 5: Ejecuta las correlaciones 1, 2, 3 y 4','    winsec -r')
+        @('','Reportar una captura guardada:','    winsec -Report -ReportFormat [Json|Html|Csv|All]',
+          '    Elige un formato; Json es el predeterminado. All crea los tres archivos.',
+          '    Html resume los estados y muestra el indice tecnico; Csv permite filtrar sus filas.',
+          '    Los reportes se guardan en la captura, sin ejecutar otro escaneo.',
+          '    -Snapshot elige la captura; las rutas relativas usan el directorio actual de PowerShell.')
         return
     }
     $section=@($sections | Where-Object {$_.Domain -eq $resolved})[0]
     $controls=@(Get-WinSecCatalog | Where-Object {$_.domain -eq $resolved})
     if ($controls.Count -eq 0) { throw 'No hay controles registrados en esta seccion.' }
-    $names=@(foreach ($control in $controls) {
-        $name=[string]$control.id
-        $prefix=[regex]::Match($name,'^[A-Z]+(?=[A-Z][a-z]|$)|^[A-Z]')
-        if ($prefix.Success) { $prefix.Value.ToLowerInvariant()+$name.Substring($prefix.Length) } else { $name }
-    })
+    $names=@($controls | ForEach-Object { ConvertTo-WinSecControlName $_.id })
     @(('# Ayuda de controles: '+$section.Name),'','Escanear esta seccion:',('    winsec -s '+$section.Command),
       '','Escanear un solo control:',('    winsec -s '+$names[0]),
       '','Analizar una seccion o un control:','    winsec -a [section|control] -n|w',
