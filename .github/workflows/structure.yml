@@ -67,6 +67,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw 'A public help map is missing from Git.'
           }
+      - name: Install JSON Schema validator for fixtures
+        run: |
+          python -m pip --isolated --disable-pip-version-check install --no-input --only-binary=:all: jsonschema==4.26.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -c "from jsonschema import Draft202012Validator"
       - name: Run Python and PowerShell fixture suites
         run: python -B -m unittest discover -s tests -v
       - name: Run Pester catalog tests
