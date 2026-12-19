@@ -69,10 +69,22 @@ try {
                 $broken | Add-Member -MemberType ScriptProperty -Name HotFixID -Value { throw 'SYNTHETIC_PRIVATE_QFE_PROPERTY' }
                 $broken
             }
-            if ($script:patchHotfixMode -in @('PRESENT','PARTIAL','BAD_ROW')) {
+            if ($script:patchHotfixMode -in @('PRESENT','PARTIAL','BAD_ROW','DATE_VARIANTS')) {
                 [pscustomobject]@{
                     HotFixID='KB0000001';Description='Security Update';InstalledOn=[datetime]'2026-01-01T12:00:00Z'
                     InstalledBy='SYNTHETIC_QFE_ACCOUNT';Caption='SYNTHETIC_PRIVATE_QFE_EXTRA'
+                }
+            }
+            if ($script:patchHotfixMode -eq 'DATE_VARIANTS') {
+                foreach ($number in 2..5) {
+                    $record=[pscustomobject]@{HotFixID=('KB000000'+$number);Description='Update';
+                        InstalledBy='SYNTHETIC_QFE_ACCOUNT';Caption='SYNTHETIC_PRIVATE_QFE_EXTRA'}
+                    if ($number -eq 3) {
+                        $record | Add-Member -NotePropertyName InstalledOn -NotePropertyValue $null
+                    } elseif ($number -ge 4) {
+                        $record | Add-Member -MemberType ScriptProperty -Name InstalledOn -Value { throw 'SYNTHETIC_PRIVATE_QFE_INSTALLED_ON' }
+                    }
+                    $record
                 }
             }
             if ($script:patchHotfixMode -in @('PARTIAL','DENIED')) {
@@ -156,6 +168,19 @@ try {
         Assert-Patch ($hotfixes.data.hotfixes -is [array] -and $hotfixes.data.hotfixes.Count -eq 1 -and
             ($hotfixes.data.hotfixes[0].Keys -join '|') -ceq 'HotFixID|Description|InstalledOn|InstalledBy' -and
             $hotfixes.data.hotfixes[0].HotFixID -ceq 'KB0000001' -and $hotfixes.data.notice -match 'Get-HotFix') 'QFE_ALLOWLIST_ARRAY_AND_SCOPE'
+        $script:patchHotfixMode='DATE_VARIANTS'
+        $hotfixes=Get-WinSecInstalledHotfixesEvidence
+        Assert-PatchStatus $hotfixes 'PARTIAL' 1 'QFE_DATE_GETTER_FAILURE_IS_PARTIAL'
+        $hotfixRows=$hotfixes.data.hotfixes
+        Assert-Patch ($hotfixRows -is [array] -and
+            ($hotfixRows.HotFixID -join '|') -ceq 'KB0000001|KB0000002|KB0000003|KB0000004|KB0000005' -and
+            $hotfixRows[3].Description -ceq 'Update' -and $hotfixRows[3].InstalledBy -ceq 'SYNTHETIC_QFE_ACCOUNT' -and
+            $hotfixRows[4].Description -ceq 'Update' -and $hotfixRows[4].InstalledBy -ceq 'SYNTHETIC_QFE_ACCOUNT') 'QFE_DATE_GETTER_FAILURE_PRESERVES_ROWS_AND_METADATA'
+        Assert-Patch ($hotfixRows[0].InstalledOn -ceq '2026-01-01T12:00:00.0000000Z' -and
+            -not $hotfixRows[1].Contains('InstalledOn') -and $hotfixRows[2].Contains('InstalledOn') -and
+            $null -eq $hotfixRows[2].InstalledOn -and -not $hotfixRows[3].Contains('InstalledOn') -and
+            -not $hotfixRows[4].Contains('InstalledOn')) 'QFE_DATE_VALUE_NULL_AND_MISSING'
+        Assert-Patch ($hotfixes.warnings[0] -ceq 'Hotfix InstalledOn unavailable on 2 row(s).') 'QFE_DATE_GETTER_FAILURE_USES_ONE_AGGREGATE_WARNING'
         $script:patchHotfixMode='EMPTY'
         $hotfixes=Get-WinSecInstalledHotfixesEvidence
         Assert-PatchStatus $hotfixes 'COMPLETED' 0 'QFE_EMPTY_SUCCESS'
