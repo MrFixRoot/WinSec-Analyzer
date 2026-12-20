@@ -130,7 +130,7 @@ try {
             $exportRoot=Join-Path $context.Base ('export/'+$folder)
             Assert-Test (@(Get-ChildItem $exportRoot -Filter '*.json').Count -eq 2) 'Repeated analysis and section aliases must reuse the same export names.'
             $controlExport=Get-Content (Join-Path $exportRoot 'windowsDefender.json') -Raw | ConvertFrom-Json
-            $sectionExport=Get-Content (Join-Path $exportRoot 'networkSecurity.json') -Raw | ConvertFrom-Json
+            $sectionExport=Read-WinSecContractJson (Join-Path $exportRoot 'networkSecurity.json')
             Assert-Test ($controlExport.scope.type -eq 'control' -and $controlExport.scope.id -eq 'WindowsDefender') 'Control exports must identify the selected collector.'
             Assert-Test ($sectionExport.scope.type -eq 'section' -and $sectionExport.scope.id -eq 'NetworkSecurity') 'Section exports must use the canonical section name.'
             Assert-Test ($sectionExport.schemaVersion -eq '1' -and $sectionExport.sourceRunId -eq $context.Manifest.runId -and $sectionExport.generatedAtUtc -match 'Z$') 'Exports must identify their schema, source snapshot and generation time in UTC.'
