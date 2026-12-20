@@ -7,6 +7,7 @@ $temporary=Join-Path ([IO.Path]::GetTempPath()) ('winsec-storage-atomic-'+[guid]
 $processes=New-Object 'Collections.Generic.List[object]'
 try {
     [void](New-Item -ItemType Directory -Path $temporary)
+    . (Join-Path $root 'src/core/EvidenceContract.ps1')
     . (Join-Path $root 'src/core/Storage.ps1')
     $script:WinSecRoot=$root
     $checks=New-Object 'Collections.Generic.List[string]'
