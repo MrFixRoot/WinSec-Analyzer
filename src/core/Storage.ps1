@@ -26,9 +26,106 @@ function Resolve-WinSecJsonFilePath {
     return [IO.Path]::GetFullPath($resolved)
 }
 
+function Resolve-WinSecStorageLockPath {
+    param([Parameter(Mandatory)][string]$Path)
+
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { return $Path }
+    if (-not ('WinSec.StorageLockPath' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace WinSec
+{
+    public static class StorageLockPath
+    {
+        private const uint OpenDirectory = 0x02000000;
+        private const uint OpenReparsePoint = 0x00200000;
+        private const uint NormalizedDosPath = 0;
+        private const int FileNotFound = 2;
+        private const int PathNotFound = 3;
+        private const string ExtendedPrefix = @"\\?\";
+        private const string ExtendedUncPrefix = @"\\?\UNC\";
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share,
+            IntPtr security, FileMode mode, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path, uint capacity, uint flags);
+
+        public static string Resolve(string path)
+        {
+            // A pending JSON or device lock has no file yet. Resolve its nearest
+            // existing ancestor, then add the missing names to the same identity.
+            var missing = new Stack<string>();
+            for (string current = path; !String.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+            {
+                string resolved = TryResolveExisting(current, missing.Count == 0);
+                if (resolved != null)
+                {
+                    foreach (string name in missing)
+                        resolved = Path.Combine(resolved, name);
+                    if (resolved.StartsWith(ExtendedUncPrefix, StringComparison.OrdinalIgnoreCase))
+                        return @"\\" + resolved.Substring(ExtendedUncPrefix.Length);
+                    if (resolved.StartsWith(ExtendedPrefix, StringComparison.Ordinal) &&
+                        resolved.Length >= 7 && resolved[5] == ':' && resolved[6] == '\\')
+                        return resolved.Substring(ExtendedPrefix.Length);
+                    return resolved;
+                }
+                missing.Push(Path.GetFileName(current));
+            }
+            throw new DirectoryNotFoundException("No se pudo resolver una ruta existente para el bloqueo.");
+        }
+
+        private static string TryResolveExisting(string path, bool isDestination)
+        {
+            string nativePath = path;
+            if (!path.StartsWith(ExtendedPrefix, StringComparison.Ordinal) && !path.StartsWith(@"\\.\", StringComparison.Ordinal))
+                nativePath = path.StartsWith(@"\\", StringComparison.Ordinal)
+                    ? ExtendedUncPrefix + path.Substring(2) : ExtendedPrefix + path;
+
+            // A replace acts on the destination entry. Ancestor links are
+            // traversed both before and after the destination is created.
+            uint flags = OpenDirectory | (isDestination ? OpenReparsePoint : 0);
+            using (SafeFileHandle file = CreateFileW(nativePath, 0, FileShare.ReadWrite | FileShare.Delete,
+                IntPtr.Zero, FileMode.Open, flags, IntPtr.Zero))
+            {
+                if (file.IsInvalid)
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    if (error == FileNotFound || error == PathNotFound)
+                        return null;
+                    throw new Win32Exception(error);
+                }
+
+                var buffer = new StringBuilder(512);
+                while (true)
+                {
+                    uint length = GetFinalPathNameByHandleW(file, buffer, (uint)buffer.Capacity, NormalizedDosPath);
+                    if (length == 0)
+                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if (length < buffer.Capacity)
+                        return buffer.ToString();
+                    buffer.Capacity = checked((int)length);
+                }
+            }
+        }
+    }
+}
+'@ -ErrorAction Stop
+    }
+    return [WinSec.StorageLockPath]::Resolve($Path)
+}
+
 function Get-WinSecJsonWriteMutexName {
     param([Parameter(Mandatory)][string]$Path)
-    $full=(Resolve-WinSecJsonFilePath $Path).ToUpperInvariant()
+    $full=(Resolve-WinSecStorageLockPath (Resolve-WinSecJsonFilePath $Path)).ToUpperInvariant()
     $algorithm=[Security.Cryptography.SHA256]::Create()
     try {$digest=$algorithm.ComputeHash([Text.Encoding]::UTF8.GetBytes($full))} finally {$algorithm.Dispose()}
     return ('Global\WinSecAnalyzerJson_'+([BitConverter]::ToString($digest).Replace('-','')))

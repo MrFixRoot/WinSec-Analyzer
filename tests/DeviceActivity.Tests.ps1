@@ -68,9 +68,9 @@ Import-Module (Join-Path $Project 'WinSecAnalyzer.psm1') -Force -DisableNameChec
     $binaries=@(Join-Path $env:WINDIR 'System32/WindowsPowerShell/v1.0/powershell.exe')
     $ps7=Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue
     if ($null -ne $ps7) {$binaries+= $ps7.Source}
-    function Start-Worker {param([string]$Mode,[string]$Gate,[int]$Runtime=0)
+    function Start-Worker {param([string]$Mode,[string]$Gate,[int]$Runtime=0,[string]$WorkerRoot=$output)
         [void](New-Item -ItemType Directory -Path $Gate -Force)
-        $values=@($worker,$root,$output,$Gate,$Mode) | ForEach-Object {"'"+$_.Replace("'","''")+"'"}
+        $values=@($worker,$root,$WorkerRoot,$Gate,$Mode) | ForEach-Object {"'"+$_.Replace("'","''")+"'"}
         $command='& '+$values[0]+' -Project '+$values[1]+' -OutputRoot '+$values[2]+' -Gate '+$values[3]+' -Mode '+$values[4]
         $info=New-Object Diagnostics.ProcessStartInfo
         $info.FileName=$binaries[$Runtime % $binaries.Count]
@@ -112,8 +112,10 @@ Import-Module (Join-Path $Project 'WinSecAnalyzer.psm1') -Force -DisableNameChec
     Check $busy 'DELETION_REFUSED_DURING_REAL_COLLECTION_COORDINATOR'
     Check ((Get-FileHash -LiteralPath (Join-Path $output 'inventory.json')).Hash -ceq $before) 'BUSY_DELETION_DOES_NOT_CHANGE_INVENTORY'
     Check (Test-Path -LiteralPath (Join-Path $output 'Windows11_SYNTHETIC_22631/SYNTHETIC_ACTIVE/SYNTHETIC_HISTORY/manifest.json')) 'BUSY_DELETION_PRESERVES_HISTORY'
-    $competitor=Start-Worker Busy (Join-Path $temporary 'busy-scan')
-    Finish-Worker $competitor 'OTHER_SCAN_AND_DIRECT_CONTEXT_REFUSED_BEFORE_OS_OR_COLLECTOR'
+    Push-Location -LiteralPath $output
+    try { $resolvedRoot=(Get-Location).ProviderPath } finally { Pop-Location }
+    $competitor=Start-Worker Busy (Join-Path $temporary 'busy-scan') -WorkerRoot $resolvedRoot
+    Finish-Worker $competitor 'OTHER_SCAN_AND_DIRECT_CONTEXT_REFUSED_ACROSS_OUTPUTROOT_SPELLINGS'
     & $module {param($output) $null=Remove-WinSecDeviceData $output SYNTHETIC_OTHER SYNTHETIC_OTHER} $output
     Check (-not (Test-Path -LiteralPath (Join-Path $output 'Windows11_SYNTHETIC_22631/SYNTHETIC_OTHER'))) 'OTHER_DEVICE_DELETION_NOT_BLOCKED_BY_SCAN'
     $otherPath=& $module {param($otherRoot) Invoke-WinSecCollection -Collector WindowsDefender -OutputRoot $otherRoot 6>$null} $otherRoot
