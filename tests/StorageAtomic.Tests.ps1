@@ -39,16 +39,25 @@ try {
     Check ($null -ne $failure -and [IO.File]::ReadAllText($parentFile) -ceq 'SYNTHETIC_PARENT') 'UNWRITABLE_PARENT_PRESERVED'
     $mutexName=Get-WinSecJsonWriteMutexName $target
     Push-Location -LiteralPath $temporary
-    try {Check ($mutexName -ceq (Get-WinSecJsonWriteMutexName '.\ATOMIC.JSON')) 'RELATIVE_CASE_ALIASES_SHARE_MUTEX'} finally {Pop-Location}
+    try {
+        Check ($mutexName -ceq (Get-WinSecJsonWriteMutexName '.\ATOMIC.JSON')) 'RELATIVE_CASE_ALIASES_SHARE_MUTEX'
+        $future=Join-Path $temporary 'future-parent/child/next.json'
+        $futureMutex=Get-WinSecJsonWriteMutexName $future
+        $relativeFuture='.\future-parent\child\NEXT.JSON'
+        Check ($futureMutex -ceq (Get-WinSecJsonWriteMutexName $relativeFuture)) 'UNCREATED_PARENT_ALIASES_SHARE_MUTEX'
+        [void](Save-WinSecJson -Path $relativeFuture -Value @{writer=1;iteration=1;padding='SYNTHETIC'})
+        Check ($futureMutex -ceq (Get-WinSecJsonWriteMutexName $future)) 'FIRST_WRITE_PRESERVES_MUTEX_IDENTITY'
+    } finally {Pop-Location}
     Check ($mutexName -cne (Get-WinSecJsonWriteMutexName (Join-Path $temporary 'other.json'))) 'DISTINCT_PATHS_HAVE_DISTINCT_MUTEXES'
     $oldProcessDirectory=[Environment]::CurrentDirectory
     Push-Location -LiteralPath $temporary
     try {
+        $location=(Get-Location).ProviderPath
         [Environment]::CurrentDirectory=$root
         [void](Save-WinSecJson '.\relative [literal].json' @{schemaVersion='1';synthetic=$true})
-        Check (Test-Path -LiteralPath (Join-Path $temporary 'relative [literal].json')) 'RELATIVE_WRITE_USES_POWERSHELL_LOCATION'
-        Check ((Get-WinSecOutputRoot '.\relative-evidence') -ceq (Join-Path $temporary 'relative-evidence')) 'OUTPUT_ROOT_USES_POWERSHELL_LOCATION'
-        Check ((Get-WinSecSnapshotManifest '.\relative [literal].json').Path -ceq (Join-Path $temporary 'relative [literal].json')) 'SNAPSHOT_USES_POWERSHELL_LOCATION'
+        Check (Test-Path -LiteralPath (Join-Path $location 'relative [literal].json')) 'RELATIVE_WRITE_USES_POWERSHELL_LOCATION'
+        Check ((Get-WinSecOutputRoot '.\relative-evidence') -ceq (Join-Path $location 'relative-evidence')) 'OUTPUT_ROOT_USES_POWERSHELL_LOCATION'
+        Check ((Get-WinSecSnapshotManifest '.\relative [literal].json').Path -ceq (Join-Path $location 'relative [literal].json')) 'SNAPSHOT_USES_POWERSHELL_LOCATION'
     } finally {[Environment]::CurrentDirectory=$oldProcessDirectory;Pop-Location}
     $keepAlive=New-Object Threading.Mutex($false,$mutexName)
     $abandoner=$null
