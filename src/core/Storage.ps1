@@ -213,7 +213,7 @@ function Get-WinSecSnapshotManifest {
         $p=Resolve-WinSecJsonFilePath $Snapshot
         if ((Test-Path -LiteralPath $p -PathType Container)) { $p=Join-Path $p 'manifest.json' }
         if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Snapshot no encontrado: $p" }
-        $m=Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json
+        $m=Read-WinSecContractJson $p
         if ($m.schemaVersion -ne '1') { throw 'Version de esquema de snapshot no compatible.' }
         return [pscustomobject]@{ Path=$p; Base=Split-Path -Parent $p; Manifest=$m }
     }
@@ -225,7 +225,7 @@ function Get-WinSecSnapshotManifest {
         Where-Object { $_.Directory.Parent.Name -eq $hostDir } | Sort-Object LastWriteTimeUtc -Descending)
     if ($candidates.Count -eq 0) { throw 'No se encontraron snapshots del equipo actual.' }
     $p=$candidates[0].FullName
-    $m=Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json
+    $m=Read-WinSecContractJson $p
     if ($m.schemaVersion -ne '1') { throw 'Version de esquema de snapshot no compatible.' }
     return [pscustomobject]@{ Path=$p; Base=Split-Path -Parent $p; Manifest=$m }
 }

@@ -19,9 +19,10 @@ try {
         $source=Join-Path $temporary 'evidence.json';$manifestPath=Join-Path $temporary 'manifest.json'
         [void](Save-WinSecJson $source @{schemaVersion='1';data=@{sentinel='SYNTHETIC_PRIVATE_VALUE'}})
         $sha=Get-WinSecHash $source
+        $collectedAtUtc='2026-12-10T13:45:00.1200000Z'
         $manifest=@{schemaVersion='1';host='=SYNTHETIC<script>alert(1)</script>';runId='SYNTHETIC_RUN';status='PARTIAL';
             os=@{family='Windows11';build=22631;productType=1};collectors=@(
-                @{id='Synthetic';domain='SystemSecurity';status='PARTIAL';path='evidence.json';sha256=$sha},
+                @{id='Synthetic';domain='SystemSecurity';status='PARTIAL';path='evidence.json';sha256=$sha;collectedAtUtc=$collectedAtUtc},
                 @{id='Missing';domain='SystemSecurity';status='ERROR';path='missing.json';sha256=('a'*64)},
                 @{id='StorageError';domain='SystemSecurity';status='ERROR';path=$null;sha256=$null})}
         [void](Save-WinSecJson $manifestPath $manifest)
@@ -37,8 +38,10 @@ try {
         $correlationSha=Get-WinSecHash $correlation
         $paths=@(Invoke-WinSecReport -Context $context -Format All 6>$null)
         Check ($paths.Count -eq 3) 'ALL_THREE_FORMATS'
-        $json=Get-Content ($paths | Where-Object {$_ -like '*.json'}) -Raw -Encoding UTF8 | ConvertFrom-Json
+        $json=Read-WinSecContractJson ($paths | Where-Object {$_ -like '*.json'})
         Check ($json.reportType -ceq 'WinSec Evidence Index' -and $json.sourceRunId -ceq 'SYNTHETIC_RUN') 'DEFAULT_JSON_CONTRACT_PRESERVED'
+        Check ($json.collectors[0].collectedAtUtc -is [string] -and
+            $json.collectors[0].collectedAtUtc -ceq $collectedAtUtc) 'JSON_PRESERVES_RECORDED_UTC_TEXT'
         $jsonError=@($json.collectors | Where-Object {$_.id -ceq 'StorageError'})
         Check ($jsonError.Count -eq 1 -and $jsonError[0].status -ceq 'ERROR' -and
             $null -ne $jsonError[0].PSObject.Properties['path'] -and $null -eq $jsonError[0].path -and
