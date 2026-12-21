@@ -26,8 +26,11 @@ volver a ejecutar consultas al equipo.
   y build >= 22000 antes de permitir un escaneo.
 - **Solo el equipo local:** no hay sondeo de redes, ejecucion remota ni cambios de
   configuracion.
-- **Windows PowerShell 5.1 (64 bits)** como referencia inicial; PowerShell 7
-  requiere pruebas adicionales de compatibilidad de modulos.
+- **Windows PowerShell 5.1 x64** como referencia del CI.
+  **PowerShell 7.6.11 y 7.7.0 x64** se verificaron en Windows 11 Pro 26H2.
+  DISM usa la capa local de compatibilidad con Windows PowerShell al consultar
+  caracteristicas opcionales desde PowerShell 7.
+  [Microsoft Learn](https://learn.microsoft.com/es-es/powershell/module/microsoft.powershell.core/about/about_windows_powershell_compatibility)
 - Ejecucion exclusivamente como administrador elevado, incluido el analisis
   de capturas y los comandos publicos. Un fallo de fuente debe registrarse, no
   interpretarse como PASS ni como configuracion deshabilitada.
@@ -68,15 +71,15 @@ proteger secretos o evitar costes excesivos.
 
 ## Requisitos
 
-Windows 11 cliente, PowerShell 5.1, acceso a cmdlets locales de Windows y
-permisos de administrador elevados obligatorios. No se
+Windows 11 cliente, una de las versiones de PowerShell verificadas, acceso a
+cmdlets locales de Windows y permisos de administrador elevados obligatorios. No se
 requiere acceso a Internet para escanear ni analizar JSON ya guardado.
 
 ## Instalacion
 
-Descargar/clonar el repositorio y abrir una terminal **Windows PowerShell
-x64** desde su directorio. No modificar ExecutionPolicy del equipo como paso
-automatico. Utilizar las politicas de ejecucion aprobadas en la organizacion.
+Descargar/clonar el repositorio y abrir una terminal **Windows PowerShell 5.1 x64**
+o **PowerShell 7 x64** (versiones verificadas arriba) desde su directorio. No modificar ExecutionPolicy del
+equipo como paso automatico. Utilizar las politicas de ejecucion aprobadas en la organizacion.
 
 ```powershell
 Import-Module .\WinSecAnalyzer.psm1 -Force
@@ -85,6 +88,7 @@ Import-Module .\WinSecAnalyzer.psm1 -Force
 
 Desde una consola interactiva sin elevar, WinSec solicita autorizacion mediante
 UAC y relanza la aplicacion conservando los parametros y el directorio de trabajo.
+Este relanzamiento se verifico en PowerShell 7.6.11 y 7.7.0 x64.
 La politica efectiva del nuevo proceso debe permitir la carga de los scripts.
 Si solo la sesion actual tiene permiso para ejecutarlos, inicia primero una
 consola elevada con la politica aprobada para el entorno.

@@ -122,6 +122,22 @@ function Test-WinSecCommand {
     return ($null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue))
 }
 
+function Get-WinSecWindowsOptionalFeature {
+    [CmdletBinding()]
+    param([string]$FeatureName)
+
+    $parameters=@{ Online=$true; ErrorAction='Stop' }
+    if ($FeatureName) { $parameters.FeatureName=$FeatureName }
+
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        Get-WindowsOptionalFeature @parameters
+        return
+    }
+
+    Import-Module Dism -UseWindowsPowerShell -Prefix WinSecCompat -WarningAction SilentlyContinue -ErrorAction Stop
+    Get-WinSecCompatWindowsOptionalFeature @parameters
+}
+
 function New-WinSecPayload {
     param(
         [Parameter(Mandatory)]$Data,

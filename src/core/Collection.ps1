@@ -75,9 +75,11 @@ function Invoke-WinSecCollectionUnderDeviceLock {
                 $fn=Get-Command -Name $agent.function -CommandType Function -ErrorAction Stop
                 $payload=& $fn.Name -Deep:$Deep -ErrorAction Stop -WarningAction SilentlyContinue -WarningVariable collectorWarnings
                 if ($null -eq $payload -or $payload -is [array] -or $null -eq $payload.status) { throw 'Collector debe devolver un unico payload valido.' }
-                $payload=New-WinSecPayload -Data $payload.data -Sources @($payload.sources) -Warnings @(@($payload.warnings)+@($collectorWarnings) | Select-Object -Unique) -Status $payload.status
+                $streamWarnings=@(Get-WinSecCollectorStreamWarnings -CollectorId $agent.id -Warnings $collectorWarnings)
+                $payload=New-WinSecPayload -Data $payload.data -Sources @($payload.sources) -Warnings @(@($payload.warnings)+$streamWarnings | Select-Object -Unique) -Status $payload.status
             } catch {
-                $payload=New-WinSecPayload -Data ([ordered]@{}) -Sources @() -Warnings @(@($collectorWarnings)+@($_.Exception.Message)) -Status 'ERROR'
+                $streamWarnings=@(Get-WinSecCollectorStreamWarnings -CollectorId $agent.id -Warnings $collectorWarnings)
+                $payload=New-WinSecPayload -Data ([ordered]@{}) -Sources @() -Warnings @($streamWarnings+@($_.Exception.Message)) -Status 'ERROR'
             }
             $evidence=[ordered]@{
                 schemaVersion='1'; runId=$manifest.runId; collector=$agent.id; domain=$agent.domain; description=$agent.description
@@ -135,6 +137,15 @@ function Invoke-WinSecCollectionUnderDeviceLock {
             Add-WinSecNotification -Session $Session -Message ('Evidence created: '+$createdFiles+' file(s)')
         }
     }
+}
+
+function Get-WinSecCollectorStreamWarnings {
+    param([string]$CollectorId,$Warnings)
+    if ($PSVersionTable.PSEdition -ne 'Core' -or $CollectorId -cnotin @('SMB','WindowsFeatures')) {
+        return $Warnings
+    }
+    # The outer WarningVariable captures the DISM import notice along with provider warnings.
+    return ($Warnings | Where-Object { [string]$_ -notmatch '(?s)\bDism\b.*\bWinPSCompatSession\b.*-SkipEditionCheck\b' })
 }
 
 function Get-WinSecCachedCollectionStates {
