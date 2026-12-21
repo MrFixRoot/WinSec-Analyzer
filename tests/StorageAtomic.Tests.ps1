@@ -5,6 +5,7 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $temporary=Join-Path ([IO.Path]::GetTempPath()) ('winsec-storage-atomic-'+[guid]::NewGuid().ToString('N'))
 $processes=New-Object 'Collections.Generic.List[object]'
+$canCleanTemporary=$true
 try {
     [void](New-Item -ItemType Directory -Path $temporary)
     . (Join-Path $root 'src/core/EvidenceContract.ps1')
@@ -35,10 +36,97 @@ try {
     } finally { $lock.Dispose() }
     Check ((Get-FileHash $target).Hash -ceq $before) 'LOCK_FAILURE_PRESERVES_ORIGINAL'
     Check (@(Get-ChildItem $temporary -Filter '*.tmp').Count -eq 0) 'LOCK_FAILURE_TEMP_CLEANED'
+
+    # Simulate a permanent storage error after staging, before replacing the destination.
+    $diskFullHResult=-2147024784 # HRESULT_FROM_WIN32(ERROR_DISK_FULL), 0x80070070.
+    $script:diskFullAttempts=0
+    function Test-Path {
+        param([string]$LiteralPath)
+        if ($LiteralPath -ceq $target) {
+            if (@(Get-ChildItem -LiteralPath $temporary -Filter '*.tmp' -File).Count -ne 1) {
+                throw 'Expected a staged temporary before simulating disk full.'
+            }
+            $script:diskFullAttempts++
+            throw [IO.IOException]::new('Synthetic disk full at publication.', $diskFullHResult)
+        }
+        Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath
+    }
+    $failure=$null
+    try { [void](Save-WinSecJson $target @{writer=2;iteration=1;padding='SYNTHETIC-DISK-FULL'}) }
+    catch { $failure=$_.Exception.GetBaseException() }
+    finally { Remove-Item -LiteralPath Function:\Test-Path }
+    Check ($failure -is [IO.IOException] -and $failure.HResult -eq $diskFullHResult) 'DISK_FULL_ERROR_PROPAGATES'
+    Check ($script:diskFullAttempts -eq 1) 'DISK_FULL_DOES_NOT_RETRY'
+    Check ((Get-FileHash -LiteralPath $target).Hash -ceq $before) 'DISK_FULL_PRESERVES_DESTINATION'
+    Check (@(Get-ChildItem -LiteralPath $temporary -Filter '*.tmp' -File).Count -eq 0) 'DISK_FULL_CLEANS_TEMPORARY'
+
+    $mutexName=Get-WinSecJsonWriteMutexName $target
+    # Keep the named mutex alive so exiting the writer leaves an abandoned mutex.
+    $observer=[Threading.Mutex]::new($false,$mutexName)
+    $writerProcess=$null
+    $readyFile=Join-Path $temporary 'staged.ready'
+    $writerScript=@'
+$ErrorActionPreference='Stop'
+. '__STORAGE__'
+$target='__TARGET__'
+function Test-Path {
+    param([string]$LiteralPath)
+    if ($LiteralPath -ceq $target) {
+        # The real writer has already written and parsed the temporary JSON.
+        [IO.File]::WriteAllText('__READY__','STAGED')
+        Start-Sleep -Seconds 60
+        throw 'The test writer was not interrupted.'
+    }
+    Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath
+}
+[void](Save-WinSecJson $target @{writer=2;iteration=1;padding='SYNTHETIC-UNPUBLISHED'})
+'@
+    $storagePath=Join-Path $root 'src/core/Storage.ps1'
+    $writerScript=$writerScript.Replace('__STORAGE__',$storagePath.Replace("'","''")).Replace('__TARGET__',$target.Replace("'","''")).Replace('__READY__',$readyFile.Replace("'","''"))
+    try {
+        $info=[Diagnostics.ProcessStartInfo]::new()
+        $info.FileName=(Get-Process -Id $PID).Path
+        $info.Arguments='-NoProfile -NonInteractive -EncodedCommand '+[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($writerScript))
+        $info.UseShellExecute=$false
+        $info.CreateNoWindow=$true
+        $writerProcess=[Diagnostics.Process]::Start($info)
+        $watch=[Diagnostics.Stopwatch]::StartNew()
+        while (-not (Test-Path -LiteralPath $readyFile -PathType Leaf) -and -not $writerProcess.HasExited -and $watch.Elapsed.TotalSeconds -lt 15) {
+            Start-Sleep -Milliseconds 25
+        }
+        Check ((Test-Path -LiteralPath $readyFile -PathType Leaf) -and -not $writerProcess.HasExited) 'WRITER_PAUSED_BEFORE_PUBLICATION'
+        $staged=@(Get-ChildItem -LiteralPath $temporary -Filter '*.tmp' -File)
+        Check ($staged.Count -eq 1 -and (Read-WinSecContractJson $staged[0].FullName).padding -ceq 'SYNTHETIC-UNPUBLISHED') 'UNPUBLISHED_TEMPORARY_IS_VALID_JSON'
+        $stagedHash=(Get-FileHash -LiteralPath $staged[0].FullName).Hash
+        Check ((Get-FileHash -LiteralPath $target).Hash -ceq $before) 'STAGED_WRITE_LEAVES_DESTINATION_INTACT'
+
+        $writerProcess.Kill()
+        Check ($writerProcess.WaitForExit(10000) -and $writerProcess.ExitCode -ne 0) 'OWNED_WRITER_TERMINATED'
+        Check ((Get-FileHash -LiteralPath $target).Hash -ceq $before) 'INTERRUPTION_PRESERVES_DESTINATION'
+        Check ((Get-FileHash -LiteralPath $staged[0].FullName).Hash -ceq $stagedHash) 'INTERRUPTION_LEAVES_UNPUBLISHED_TEMPORARY'
+        [void](Save-WinSecJson $target @{writer=3;iteration=1;padding='SYNTHETIC-RECOVERED'})
+        Check ((Read-WinSecContractJson $target).padding -ceq 'SYNTHETIC-RECOVERED') 'NEXT_SAVE_RECOVERS_AFTER_INTERRUPTION'
+        $remaining=@(Get-ChildItem -LiteralPath $temporary -Filter '*.tmp' -File)
+        Check ($remaining.Count -eq 1 -and $remaining[0].FullName -ceq $staged[0].FullName -and
+            (Get-FileHash -LiteralPath $remaining[0].FullName).Hash -ceq $stagedHash) 'NEXT_SAVE_NEVER_PUBLISHES_OR_REUSES_ORPHAN'
+        Remove-Item -LiteralPath $staged[0].FullName
+    } finally {
+        try {
+            if ($null -ne $writerProcess -and -not $writerProcess.HasExited) {
+                $canCleanTemporary=$false
+                $writerProcess.Kill()
+                if (-not $writerProcess.WaitForExit(10000)) { throw 'Owned writer cleanup timed out.' }
+                $canCleanTemporary=$true
+            }
+        } finally {
+            if ($null -ne $writerProcess) { $writerProcess.Dispose() }
+            $observer.Dispose()
+        }
+    }
+
     $parentFile=Join-Path $temporary 'not-a-directory';[IO.File]::WriteAllText($parentFile,'SYNTHETIC_PARENT')
     $failure=$null;try {$null=Save-WinSecJson (Join-Path $parentFile 'invalid.json') @{writer=3}} catch {$failure=$_}
     Check ($null -ne $failure -and [IO.File]::ReadAllText($parentFile) -ceq 'SYNTHETIC_PARENT') 'UNWRITABLE_PARENT_PRESERVED'
-    $mutexName=Get-WinSecJsonWriteMutexName $target
     Push-Location -LiteralPath $temporary
     try {
         Check ($mutexName -ceq (Get-WinSecJsonWriteMutexName '.\ATOMIC.JSON')) 'RELATIVE_CASE_ALIASES_SHARE_MUTEX'
@@ -120,6 +208,7 @@ try {
 } finally {
     foreach ($process in $processes) {try {if (-not $process.HasExited) {$process.Kill();$process.WaitForExit()}} finally {$process.Dispose()}}
     $resolved=[IO.Path]::GetFullPath($temporary)
-    if (-not $resolved.StartsWith([IO.Path]::GetFullPath([IO.Path]::GetTempPath()),[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($resolved) -notlike 'winsec-storage-atomic-*') {throw 'Unsafe test cleanup path'}
-    if (Microsoft.PowerShell.Management\Test-Path -LiteralPath $resolved) {Remove-Item -LiteralPath $resolved -Recurse -Force}
+    $base=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar
+    if (-not $resolved.StartsWith($base,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($resolved) -notmatch '^winsec-storage-atomic-[a-f0-9]{32}$') {throw 'Unsafe test cleanup path'}
+    if ($canCleanTemporary -and (Microsoft.PowerShell.Management\Test-Path -LiteralPath $resolved)) {Remove-Item -LiteralPath $resolved -Recurse -Force}
 }
