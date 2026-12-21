@@ -111,6 +111,10 @@ class UiSessionTests(unittest.TestCase):
         self._check_powershell_script("EvidenceReaders.Tests.ps1")
 
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_canonical_snapshot_analysis_with_exact_packages(self):
+        self._check_powershell_script("CanonicalSnapshotAnalysis.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_administrative_execution(self):
         self._check_powershell_script("Elevation.Tests.ps1")
 
