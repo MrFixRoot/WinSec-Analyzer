@@ -98,12 +98,16 @@ WinSec finaliza con un mensaje de error; no reintenta automaticamente.
 El mismo requisito se aplica a `winsec` y a todos los comandos cortos importados.
 
 El menu interactivo solicita **120 columnas × 35 filas**, sujeto a los limites
-del host de consola. Para abrir una ventana nueva con ese tamano en Windows
-Terminal, ejecuta lo siguiente desde Windows PowerShell x64 elevado en la raiz
-del repositorio. [Opciones de Windows Terminal](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments)
+del host de consola. Para abrir WinSec en una ventana nueva de Windows Terminal
+con ese tamano visible, ejecuta lo siguiente desde PowerShell x64 elevado en la
+raiz del repositorio. Usa el mismo interprete y la ruta relativa a `run.ps1`.
+Windows Terminal puede conservar el tamano visible de una ventana ya abierta cuando
+WinSec ajusta la consola interna. [Opciones de Windows Terminal](https://learn.microsoft.com/en-us/windows/terminal/command-line-arguments)
 
 ```powershell
-wt.exe -w new --size 120,35 new-tab -d "$PWD" "$PSHOME\powershell.exe" -NoProfile -File "$PWD\run.ps1"
+$powerShellExe = (Get-Process -Id $PID).Path
+$terminalArguments = '-w new --size 120,35 new-tab -d "{0}" "{1}" -NoProfile -File .\run.ps1' -f $PWD.Path, $powerShellExe
+Start-Process -FilePath wt.exe -ArgumentList $terminalArguments -WindowStyle Normal
 ```
 
 Para tareas programadas o automatizacion, inicia PowerShell con un token ya
