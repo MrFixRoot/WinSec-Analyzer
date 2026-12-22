@@ -144,7 +144,7 @@ function Show-WinSecHelp {
 
 function Get-WinSecManualLines {
     param([string]$Language='es')
-    $file=if ($Language -eq 'en') {'help/MANUAL.en.md'} else {'help/MANUAL.md'}
+    $file=if ($Language -eq 'en') {'help/manual.en.md'} else {'help/manual.es.md'}
     $path=Join-Path $script:WinSecRoot $file
     Get-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
 }
