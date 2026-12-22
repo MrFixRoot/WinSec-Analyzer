@@ -34,24 +34,8 @@ jobs:
           $os = Get-CimInstance -ClassName Win32_OperatingSystem -Property Caption, BuildNumber, ProductType
           Write-Host ('{0} (build {1}, ProductType {2}) / Windows PowerShell {3} x64' -f
             $os.Caption, $os.BuildNumber, $os.ProductType, $version)
-      - name: Verify private paths stay ignored
-        run: |
-          $privatePaths = @(
-            'AGENTS.md'
-            'src/collectors/SystemSecurity/AGENTS.md'
-            'CONTRIBUTING.md'
-            'docs/architecture.md'
-            'device/Windows11_Pro_26100/TEST/SNAPSHOT/manifest.json'
-            'device/inventory.json'
-            'scans/private.scan.json'
-            'config/baselines/local/personal.json'
-          )
-          foreach ($path in $privatePaths) {
-            git check-ignore --quiet -- $path
-            if ($LASTEXITCODE -ne 0) {
-              throw "Unable to verify that the private path is ignored: $path"
-            }
-          }
+      - name: Verify private paths are not tracked
+        run: python -B -m unittest discover -s tests -p test_structure.py -k test_tracked_files_exclude_private_content
       - name: Verify user help is tracked
         run: |
           $helpMaps = @(

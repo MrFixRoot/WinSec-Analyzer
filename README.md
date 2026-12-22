@@ -91,6 +91,8 @@ Each analysis also saves a JSON file for integrations. Analyze, Correlate, and R
 
 Captures may contain hostnames, local settings, and inventory data. Keep `device/` and any custom output folder private. Remove identifiers and internal data before sharing a finding.
 
+When running from a Git checkout, use `-OutputRoot` outside the checkout or list your data directories in `.git/info/exclude` before staging files.
+
 ## License and liability
 
 **Copyright 2026 Norman López P. (mrRoot / MrFixRoot).** WinSec-Analyzer is distributed under the **Apache License 2.0**. When redistributing the project, include the license, mark modified files, and retain applicable attribution notices under Section 4. [LICENSE](LICENSE) · [NOTICE](NOTICE)
