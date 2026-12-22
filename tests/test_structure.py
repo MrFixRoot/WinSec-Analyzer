@@ -163,7 +163,8 @@ class RepoStructureTests(unittest.TestCase):
         result = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT,
                                 capture_output=True, check=True)
         files = result.stdout.decode('utf8').split('\0')
-        self.assertNotIn('.gitignore', files, 'Checkout-specific exclusions must stay local')
+        for config in ('.gitignore', '.gitattributes'):
+            self.assertNotIn(config, files, 'Checkout-specific Git configuration must stay local')
         private = [path for path in files if path and is_private_path(path)]
         self.assertEqual(private, [], 'Private paths are still tracked by Git')
         marker = ROOT / 'config/baselines/local/.gitkeep'
