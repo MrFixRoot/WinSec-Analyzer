@@ -130,8 +130,8 @@ class RepoStructureTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(is_private_path(path))
                 text = (ROOT / path).read_text(encoding='utf8')
-                self.assertIn('winsec -a [section|control] -n|w', text)
-                self.assertNotRegex(text, r'winsec -a [a-zA-Z]')
+                self.assertTrue(text.startswith('# Ayuda / '))
+                self.assertTrue(text.splitlines()[2].strip())
         if (ROOT / '.git').exists() and shutil.which('git'):
             subprocess.run(['git', 'ls-files', '--error-unmatch', '--', *paths],
                            cwd=ROOT, capture_output=True, check=True)

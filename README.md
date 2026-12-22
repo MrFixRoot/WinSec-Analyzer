@@ -335,13 +335,14 @@ Los resultados derivados llevan `HASHED_DERIVED_OUTPUT`: se registra su hash act
 Estos estados no acreditan cumplimiento ni autentican al proveedor.
 En CSV, los textos que podrian interpretarse como formulas llevan un apostrofo inicial.
 
-En el menu, la ayuda se abre con la tecla F1, sin escribir `help` ni pulsar
-Enter. F1 tambien funciona al consultar resultados. Fuera del menu,
-`-Help` sigue disponible para consultar la ayuda desde PowerShell.
+Pulsa **F1** para consultar la ayuda de la pantalla actual y **Esc** para
+volver donde estabas. Desde un resultado, la ayuda aparece debajo del
+resultado para que puedas seguir consultandolo.
 
-Los mapas de ayuda general y por seccion se incluyen en `help/` como parte
-del proyecto. WinSec los lee para mostrar la ayuda; si falta un mapa, genera
-su contenido desde el catalogo.
+En PowerShell puedes consultar la ayuda general con `winsec -Help`, la de una
+seccion con `winsec identity -Help` o la de un control con
+`winsec -Help -Collector passwordPolicy`. Los controles y sus descripciones se
+obtienen del catalogo. Consulta tambien la [ayuda general](help/README.md).
 
 Analizar sin `-Snapshot` selecciona la captura mas reciente del control/seccion
 solicitado, segun su UTC de recoleccion. Las capturas anteriores quedan como

@@ -1,4 +1,4 @@
-function Get-WinSecSections {
+﻿function Get-WinSecSections {
     @(
         [pscustomobject]@{ Number=1; Domain='SystemSecurity'; Name='System Security'; Command='system' }
         [pscustomobject]@{ Number=2; Domain='NetworkSecurity'; Name='Network Security'; Command='network' }
@@ -9,74 +9,140 @@ function Get-WinSecSections {
     )
 }
 
+function Get-WinSecHelpCorrelationRules {
+    $config=Get-Content -LiteralPath (Join-Path $script:WinSecRoot 'config/correlation-rules/cross-domain.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $config.correlations
+}
+
 function Get-WinSecHelpLines {
-    param([string]$Domain='all')
+    param([string]$Domain='all',[string]$Collector,[string]$View)
+
+    switch ($View) {
+        'devices' {
+            '# Ayuda / Inventario'
+            ''
+            '    Flechas + Enter    Abrir el equipo resaltado'
+            '    Número + Enter     Abrir el equipo por su número'
+            '    F2                 Cambiar el nombre visible'
+            '    Supr               Eliminar el equipo y sus capturas tras confirmar'
+            ''
+            'Puedes escanear el equipo local y consultar capturas de equipos guardados.'
+            return
+        }
+        'correlations' {
+            '# Ayuda / PLUS'
+            ''
+            'Cada correlación cruza datos de una misma captura guardada.'
+            ''
+            foreach ($rule in @(Get-WinSecHelpCorrelationRules)) {
+                '    {0}   {1}   (winsec -r {0})' -f $rule.id,$rule.title
+            }
+            '    5   Ejecutar las cuatro correlaciones   (winsec -r)'
+            return
+        }
+        'result' {
+            '# Ayuda / Resultados'
+            ''
+            'El resultado de la operación está encima de esta ayuda.'
+            'Usa -Snapshot con la ruta del manifiesto para elegir una captura en otro comando.'
+            return
+        }
+        'missingEvidence' {
+            '# Ayuda / Evidencia faltante'
+            ''
+            'El análisis necesita datos guardados del objetivo seleccionado.'
+            'Elige Sí para tomar una captura nueva o No para volver y elegir otra captura.'
+            'La captura anterior se conserva.'
+            return
+        }
+    }
+
     $resolved=Resolve-WinSecDomain $Domain
     $sections=@(Get-WinSecSections)
-    if ($resolved -eq 'all') {
-        @('# Ayuda de secciones','','Ejecucion obligatoria como administrador elevado. En consola interactiva,',
-          'WinSec solicita UAC si hace falta; cancelar finaliza sin ejecutar collectors.',
-          'Automatizacion: proceso ya elevado y -NonInteractive; no se solicita UAC.',
-          '','Escanear todas las secciones:','    winsec -s','','Escanear secciones individuales (elige una):',
-          ('    winsec -s ['+(($sections | ForEach-Object {$_.Command}) -join '|')+']'),
-          '','Analizar una seccion o un control:','    winsec -a [section|control] -n|w',
-          '    Elige un nombre y una opcion; no escribas los corchetes ni |.',
-          '','Marcos de referencia:','    -n [n]ist csf 2.0','    -w [w]insec baseline',
-          '','Secciones disponibles:')
-        foreach ($section in $sections) { '    {0} ({1})' -f $section.Command,$section.Name }
-        @('','Correlacion PLUS [+]:','    -r co[r]relation','')
-        $config=Get-Content -LiteralPath (Join-Path $script:WinSecRoot 'config/correlation-rules/cross-domain.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-        foreach ($rule in $config.correlations) {
-            'Correlacion {0}: {1}' -f $rule.id,$rule.title
-            '    winsec -r {0}' -f $rule.id
-        }
-        @('Correlacion 5: Ejecuta las correlaciones 1, 2, 3 y 4','    winsec -r')
-        @('','Reportar una captura guardada:','    winsec -Report -ReportFormat [Json|Html|Csv|All]',
-          '    Elige un formato; Json es el predeterminado. All crea los tres archivos.',
-          '    Html resume los estados y muestra el indice tecnico; Csv permite filtrar sus filas.',
-          '    Los reportes se guardan en la captura, sin ejecutar otro escaneo.',
-          '    -Snapshot elige la captura; las rutas relativas usan el directorio actual de PowerShell.')
-        return
+    $section=$sections | Where-Object Domain -eq $resolved
+    $controls=@()
+    if ($resolved -ne 'all') {
+        $controls=@(Get-WinSecCatalog | Where-Object domain -eq $resolved)
     }
-    $section=@($sections | Where-Object {$_.Domain -eq $resolved})[0]
-    $controls=@(Get-WinSecCatalog | Where-Object {$_.domain -eq $resolved})
-    if ($controls.Count -eq 0) { throw 'No hay controles registrados en esta seccion.' }
-    $names=@($controls | ForEach-Object { ConvertTo-WinSecControlName $_.id })
-    @(('# Ayuda de controles: '+$section.Name),'','Escanear esta seccion:',('    winsec -s '+$section.Command),
-      '','Escanear un solo control:',('    winsec -s '+$names[0]),
-      '','Analizar una seccion o un control:','    winsec -a [section|control] -n|w',
-      '    Elige un nombre y una opcion; no escribas los corchetes ni |.',
-      '','Marcos de referencia:','    -n [n]ist csf 2.0','    -w [w]insec baseline',
-      '','Seccion disponible:',('    '+$section.Command+' ('+$section.Name+')'),
-      '','Controles disponibles:')
-    foreach ($name in $names) { '    '+$name }
+    if ($Collector) {
+        $control=@($controls | Where-Object id -eq $Collector)
+        if ($control.Count -ne 1) { throw 'Control no registrado en esta sección.' }
+        $target=ConvertTo-WinSecControlName $control[0].id
+        if ($View -eq 'framework') {
+            '# Ayuda / Elegir análisis'
+            ''
+            '    N   NIST CSF 2.0 muestra qué evidencia está disponible para el marco.'
+            '    W   WinSec Baseline evalúa las reglas de WinSec aplicables.'
+            ''
+            'Ambas opciones usan la captura guardada de ' + $target + '.'
+            return
+        }
+        '# Ayuda / ' + $target
+        ''
+        $control[0].description
+        if ($View -eq 'control') { 'Al volver, pulsa A para elegir un tipo de análisis.' }
+    } else {
+        $file=if ($null -eq $section) {'README.md'} else {$section.Domain+'.md'}
+        $path=Join-Path (Join-Path $script:WinSecRoot 'help') $file
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            Get-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
+        } elseif ($null -eq $section) { '# Ayuda / Primeros pasos' }
+        else { '# Ayuda / ' + $section.Name }
+
+        if ($null -eq $section) {
+            if ($View -eq 'main') {
+                ''
+                'Al volver, pulsa 1 a 6 para abrir una sección o + para abrir PLUS.'
+            }
+            ''
+            '    winsec -s                Escanear el equipo local'
+            '    winsec -a identity -n    Revisar la evidencia de identidad con NIST CSF 2.0'
+            '    winsec -a identity -w    Evaluar las reglas de WinSec Baseline'
+            '    winsec -r                Ejecutar las cuatro correlaciones de PLUS'
+            '    winsec -Report           Guardar un informe JSON'
+            ''
+            '## Secciones'
+            foreach ($item in $sections) {
+                '    {0,-20} {1}' -f $item.Command,$item.Name
+            }
+            return
+        }
+        $target=$section.Command
+    }
+
+    ''
+    '    {0,-40} Tomar una captura nueva' -f ('winsec -s '+$target)
+    '    {0,-40} Revisar evidencia guardada con NIST CSF 2.0' -f ('winsec -a '+$target+' -n')
+    '    {0,-40} Evaluar reglas aplicables de WinSec Baseline' -f ('winsec -a '+$target+' -w')
+    if ($Collector) { return }
+
+    ''
+    '## Controles'
+    if ($View -eq 'section') { 'Al volver, pulsa el número del control que quieres abrir.' }
+    foreach ($entry in $controls) {
+        '    {0,-24} {1}' -f (ConvertTo-WinSecControlName $entry.id),$entry.description
+    }
 }
 
 function Show-WinSecHelp {
-    param([string]$Domain='all',[string]$Collector)
-    $resolved=Resolve-WinSecDomain $Domain
-    $file=if ($resolved -eq 'all') {'README.md'} else {$resolved+'.md'}
-    $path=Join-Path (Join-Path $script:WinSecRoot 'help') $file
-    $example=$null; $selected=$null
-    if ($Collector) {
-        $agents=@(Get-WinSecCatalog | Where-Object { $_.domain -eq $resolved })
-        $control=@($agents | Where-Object { $_.id -eq $Collector })
-        if ($control.Count -ne 1) { throw 'Control no registrado en esta seccion.' }
-        $example=ConvertTo-WinSecControlName $agents[0].id
-        $selected=ConvertTo-WinSecControlName $control[0].id
-    }
+    param([string]$Domain='all',[string]$Collector,[string]$View)
     Write-Host ''
-    $lines=if (Test-Path -LiteralPath $path -PathType Leaf) {
-        Get-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
-    } else { Get-WinSecHelpLines -Domain $resolved }
-    $lines | ForEach-Object {
-        $line=$_
-        if ($selected) { $line=$line -replace ('(?<=winsec -s )'+[regex]::Escape($example)+'(?=\s|$)'),$selected }
+    foreach ($line in @(Get-WinSecHelpLines @PSBoundParameters)) {
         if ($line -match '^#{1,6}\s+') { Write-Host ('  '+($line -replace '^#{1,6}\s+','')) -ForegroundColor Cyan }
-        elseif ($selected -and ($line.Trim() -ceq $selected -or $line -match ('^\s*winsec -s '+[regex]::Escape($selected)+'(?:\s|$)'))) {
-            Write-Host ('  '+$line) -ForegroundColor Cyan
-        }
-        else { Write-Host ('  '+$line) }
+        else { Write-Host ('  '+($line -replace '\x60([^\x60]+)\x60','$1')) }
+    }
+}
+
+function Open-WinSecHelp {
+    param([string]$Domain='all',[string]$Collector,[string]$View)
+    if ($View -ne 'result') { Clear-Host }
+    Show-WinSecHelp @PSBoundParameters
+    Write-Host ''
+    Write-Host '  [Esc] Volver | [Q] Salir'
+    while ($true) {
+        $key=Read-WinSecKey
+        if ($key.VirtualKeyCode -eq 27) { return $false }
+        if ('q' -eq [string]$key.Character) { return $true }
     }
 }
 
@@ -84,9 +150,8 @@ function Get-WinSecHint {
     param($Session,[string]$Domain='all',[string]$Collector,[string]$View='main')
     $section=@(Get-WinSecSections | Where-Object { $_.Domain -eq $Domain })
     if ($View -eq 'correlations') {
-        $config=Get-Content -LiteralPath (Join-Path $script:WinSecRoot 'config/correlation-rules/cross-domain.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         $hints=@()
-        foreach ($rule in $config.correlations) {
+        foreach ($rule in @(Get-WinSecHelpCorrelationRules)) {
             $hints+= [pscustomobject]@{ Lines=@(('Correlacion {0}: {1}' -f $rule.id,$rule.title),('winsec -r {0}' -f $rule.id)) }
         }
         $hints+= [pscustomobject]@{ Lines=@('Correlacion 5: Ejecuta las correlaciones 1, 2, 3 y 4','winsec -r') }
