@@ -41,6 +41,11 @@ try {
         function Get-WinSecNetworkAdaptersEvidence {param([switch]$Deep) New-SyntheticEvidence NetworkAdapters}
         function Get-WinSecDNSAndProxyEvidence {param([switch]$Deep) New-SyntheticEvidence DNSAndProxy}
         function Clear-Host {}
+        $script:helpKeys=New-Object System.Collections.Queue
+        function Read-WinSecKey {
+            if ($script:helpKeys.Count -eq 0) { throw 'Unexpected help key read.' }
+            return $script:helpKeys.Dequeue()
+        }
         function Show-WinSecBanner {}
         $script:answers=New-Object System.Collections.Queue
         function Add-Answer {
@@ -81,7 +86,13 @@ try {
         $invalid=@{Analyze='windowsDefender';Nist=$true;OutputRoot=(Join-Path $testRoot 'different-output')}
         Assert-Throws {Confirm-WinSecAnalysisEvidence $session $invalid} 'An incompatible OutputRoot must not trigger recovery in a different directory.'
         Assert-Test ($script:answers.Count -eq 0 -and $script:queries -eq 0) 'Invalid analysis must not prompt or scan.'
+        Add-Answer 'F1'
+        $script:helpKeys.Enqueue([pscustomobject]@{VirtualKeyCode=81;Character=[char]'Q'})
+        $before=$script:queries
+        Assert-Test ((Confirm-WinSecAnalysisEvidence $session (New-AnalysisCommand $session) 6>$null) -eq 'Quit' -and
+            $script:queries -eq $before) 'Q from missing-evidence help must exit without scanning.'
         Add-Answer 'F1';Add-Answer 'y'
+        $script:helpKeys.Enqueue([pscustomobject]@{VirtualKeyCode=27;Character=[char]0})
         $p=New-AnalysisCommand $session
         Assert-Test ((Confirm-WinSecAnalysisEvidence $session $p 6>$null) -eq 'Ready') 'Help followed by Yes must scan the requested target and make analysis ready.'
         $first=Get-WinSecSnapshotManifest $session.Snapshot

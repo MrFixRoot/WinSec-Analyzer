@@ -105,10 +105,6 @@ function Show-WinSecMenuPage {
             Write-Host '  [N] NIST CSF 2.0'
             Write-Host '  [W] WinSec Baseline'
         }
-        'help' {
-            $collectorId=if ($null -ne $Agent) {$Agent.id} else {''}
-            Show-WinSecHelp -Domain $Domain -Collector $collectorId
-        }
         'correlations' {
             Write-Host '  PLUS / Cross-Domain Correlation' -ForegroundColor Cyan
             Write-Host '  [1] Network Security + Services & Hardening'
@@ -122,13 +118,10 @@ function Show-WinSecMenuPage {
 }
 
 function Wait-WinSecResult {
-    param([string]$Domain='all',[string]$Collector)
     while ($true) {
         $answer=Read-WinSecInput -Shortcuts 'q'
         if ($answer.HelpRequested) {
-            Clear-Host
-            Show-WinSecBanner
-            Show-WinSecHelp -Domain $Domain -Collector $Collector
+            if (Open-WinSecHelp -View result) { return $true }
             continue
         }
         return (-not $answer.Cancelled -and $answer.Text -eq 'q')
@@ -243,17 +236,18 @@ function Confirm-WinSecAnalysisEvidence {
     $ready=Get-WinSecAnalysisReadiness -Session $Session -Target $target -Snapshot $snapshot
     if ($ready.Available) { $Parameters.Snapshot=$ready.Path; return 'Ready' }
     if ($Session.DeviceId -ne (Get-WinSecDeviceId $env:COMPUTERNAME)) { throw 'Saved evidence is missing. Only the local device can be rescanned.' }
-    $showHelp=$false
     while ($true) {
         Clear-Host
         Show-WinSecBanner
-        if ($showHelp) { Show-WinSecHelp -Domain $target.Domain -Collector $target.Collector }
         Write-Host ('  Missing evidence for: '+$Parameters.Analyze) -ForegroundColor Yellow
         Write-Host ('  '+$ready.Reason) -ForegroundColor DarkGray
         Write-Host '  A rescan creates a NEW snapshot; existing captures remain in history.' -ForegroundColor DarkGray
         $answer=Read-WinSecInput -Hints @('Rescan this target now? [Y/S] Yes | [N] No (default)') -Shortcuts 'ysnq'
         if ($answer.Text -eq 'q') { return 'Quit' }
-        if ($answer.HelpRequested) { $showHelp=$true; continue }
+        if ($answer.HelpRequested) {
+            if (Open-WinSecHelp -View missingEvidence) { return 'Quit' }
+            continue
+        }
         if ($answer.Cancelled -or -not $answer.Text -or $answer.Text -eq 'n') { return 'Cancelled' }
         if ($answer.Text -notin @('y','s')) { continue }
         Reset-WinSecSessionForRescan $Session
@@ -308,7 +302,7 @@ function Invoke-WinSecMenu {
     [void](Register-WinSecDevice -OutputRoot $session.OutputRoot -LocalDevice $localDevice -Session $session)
     $catalog=@(Get-WinSecCatalog)
     $sections=@(Get-WinSecSections)
-    $view='devices'; $domain='all'; $agent=$null; $helpReturnView='main'; $quit=$false
+    $view='devices'; $domain='all'; $agent=$null; $quit=$false
     $deviceIndex=0; $deviceNotice=''; $deviceRows=@(); $refreshDeviceRows=$true
     $session.DeviceId=$localDevice.id; $session.DeviceName=$localDevice.host
     try {
@@ -331,7 +325,7 @@ function Invoke-WinSecMenu {
                 if ($answer.Text -eq 'q') { $quit=$true; continue }
                 if ($answer.Cancelled) { continue }
                 if ($answer.HelpRequested) {
-                    $deviceNotice='Up/Down + Enter or number + Enter opens a device. F2 edits its name. Supr deletes the device AND all its snapshots after confirmation.'
+                    $quit=Open-WinSecHelp -View devices
                     continue
                 }
                 $action=if ($answer.PSObject.Properties['Action']) {$answer.Action} else {''}
@@ -408,22 +402,20 @@ function Invoke-WinSecMenu {
                 default {'q'}
             }
             $collectorId=if ($null -ne $agent) {$agent.id} else {''}
-            $hintView=if ($view -eq 'help') {$helpReturnView} else {$view}
-            $answer=Read-WinSecInput -Hints @(Get-WinSecHint -Session $session -Domain $domain -Collector $collectorId -View $hintView) -Shortcuts $shortcuts -NoLeadingSpace -CompleteCommands -CompletionDomain $domain -CompletionCollector $collectorId -MessageArea $session.MessageArea
+            $answer=Read-WinSecInput -Hints @(Get-WinSecHint -Session $session -Domain $domain -Collector $collectorId -View $view) -Shortcuts $shortcuts -NoLeadingSpace -CompleteCommands -CompletionDomain $domain -CompletionCollector $collectorId -MessageArea $session.MessageArea
             if ($answer.Cancelled) {
                 switch ($view) {
                     'main' { $refreshDeviceRows=$true; $view='devices' }
                     'section' { $view='main'; $domain='all'; $agent=$null }
                     'control' { $view='section'; $agent=$null }
                     'framework' { $view='control' }
-                    'help' { $view=$helpReturnView }
                     'correlations' { $view='main'; $domain='all' }
                 }
                 continue
             }
             if ($answer.HelpRequested) {
-                if ($view -ne 'help') { $helpReturnView=$view }
-                $view='help'; continue
+                $quit=Open-WinSecHelp -View $view -Domain $domain -Collector $collectorId
+                continue
             }
             $text=$answer.Text
             if (-not $text) { continue }
@@ -485,7 +477,7 @@ function Invoke-WinSecMenu {
                 continue
             }
             if ($session.Warning) { continue }
-            $quit=Wait-WinSecResult -Domain $domain -Collector $collectorId
+            $quit=Wait-WinSecResult
             if ($view -eq 'framework') { $view='control' }
         }
     } finally {
