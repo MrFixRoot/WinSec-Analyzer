@@ -17,6 +17,7 @@ param(
     [ValidateSet('Json','Html','Csv','All')][string]$ReportFormat='Json',
     [switch]$NoBanner,
     [Alias('h')][switch]$Help,
+    [ValidateSet('es','en')][string]$Language,
     [switch]$NonInteractive,
     [Parameter(DontShow=$true)][switch]$ElevationAttempted
 )

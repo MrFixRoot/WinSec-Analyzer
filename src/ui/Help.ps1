@@ -14,6 +14,19 @@ function Get-WinSecHelpCorrelationRules {
     $config.correlations
 }
 
+function Get-WinSecCommandReference {
+    ''
+    '    -s              Scan'
+    '    -a              Analyze'
+    '    -r              Correlation'
+    ''
+    '    -List           Lista los manifiestos de las capturas guardadas.'
+    '    -Report         Genera un informe de una captura guardada (JSON por defecto).'
+    '    -Snapshot       Selecciona una captura por la ruta de su carpeta o manifiesto.'
+    '    -OutputRoot     Indica la carpeta donde se guardan y buscan las capturas.'
+    '    -NoBanner       Omite el banner al ejecutar el comando.'
+}
+
 function Get-WinSecHelpLines {
     param([string]$Domain='all',[string]$Collector,[string]$View)
 
@@ -32,19 +45,18 @@ function Get-WinSecHelpLines {
         'correlations' {
             '# Ayuda / PLUS'
             ''
-            'Cada correlación cruza datos de una misma captura guardada.'
-            ''
             foreach ($rule in @(Get-WinSecHelpCorrelationRules)) {
-                '    {0}   {1}   (winsec -r {0})' -f $rule.id,$rule.title
+                '    {0}   {1}' -f $rule.id,$rule.title
             }
-            '    5   Ejecutar las cuatro correlaciones   (winsec -r)'
+            '    5   Ejecutar las cuatro correlaciones'
+            Get-WinSecCommandReference
             return
         }
         'result' {
             '# Ayuda / Resultados'
             ''
             'El resultado de la operación está encima de esta ayuda.'
-            'Usa -Snapshot con la ruta del manifiesto para elegir una captura en otro comando.'
+            Get-WinSecCommandReference
             return
         }
         'missingEvidence' {
@@ -67,17 +79,18 @@ function Get-WinSecHelpLines {
     if ($Collector) {
         $control=@($controls | Where-Object id -eq $Collector)
         if ($control.Count -ne 1) { throw 'Control no registrado en esta sección.' }
-        $target=ConvertTo-WinSecControlName $control[0].id
+        $name=ConvertTo-WinSecControlName $control[0].id
         if ($View -eq 'framework') {
             '# Ayuda / Elegir análisis'
             ''
             '    N   NIST CSF 2.0 muestra qué evidencia está disponible para el marco.'
             '    W   WinSec Baseline evalúa las reglas de WinSec aplicables.'
             ''
-            'Ambas opciones usan la captura guardada de ' + $target + '.'
+            'Ambas opciones usan la captura guardada de ' + $name + '.'
+            Get-WinSecCommandReference
             return
         }
-        '# Ayuda / ' + $target
+        '# Ayuda / ' + $name
         ''
         $control[0].description
         if ($View -eq 'control') { 'Al volver, pulsa A para elegir un tipo de análisis.' }
@@ -89,34 +102,25 @@ function Get-WinSecHelpLines {
         } elseif ($null -eq $section) { '# Ayuda / Primeros pasos' }
         else { '# Ayuda / ' + $section.Name }
 
-        if ($null -eq $section) {
-            if ($View -eq 'main') {
-                ''
-                'Al volver, pulsa 1 a 6 para abrir una sección o + para abrir PLUS.'
-            }
+        if ($View -eq 'main') {
             ''
-            '    winsec -s                Escanear el equipo local'
-            '    winsec -a identity -n    Revisar la evidencia de identidad con NIST CSF 2.0'
-            '    winsec -a identity -w    Evaluar las reglas de WinSec Baseline'
-            '    winsec -r                Ejecutar las cuatro correlaciones de PLUS'
-            '    winsec -Report           Guardar un informe JSON'
-            ''
-            '## Secciones'
-            foreach ($item in $sections) {
-                '    {0,-20} {1}' -f $item.Command,$item.Name
-            }
-            return
+            'Al volver, pulsa 1 a 6 para abrir una sección o + para abrir PLUS.'
         }
-        $target=$section.Command
     }
 
-    ''
-    '    {0,-40} Tomar una captura nueva' -f ('winsec -s '+$target)
-    '    {0,-40} Revisar evidencia guardada con NIST CSF 2.0' -f ('winsec -a '+$target+' -n')
-    '    {0,-40} Evaluar reglas aplicables de WinSec Baseline' -f ('winsec -a '+$target+' -w')
+    Get-WinSecCommandReference
     if ($Collector) { return }
 
     ''
+    if ($null -eq $section) {
+        '    winsec man      Abre el manual de comandos.'
+        ''
+        '## Secciones'
+        foreach ($item in $sections) {
+            '    {0,-20} {1}' -f $item.Command,$item.Name
+        }
+        return
+    }
     '## Controles'
     if ($View -eq 'section') { 'Al volver, pulsa el número del control que quieres abrir.' }
     foreach ($entry in $controls) {
@@ -124,25 +128,116 @@ function Get-WinSecHelpLines {
     }
 }
 
-function Show-WinSecHelp {
-    param([string]$Domain='all',[string]$Collector,[string]$View)
+function Show-WinSecHelpText {
+    param([string[]]$Lines)
     Write-Host ''
-    foreach ($line in @(Get-WinSecHelpLines @PSBoundParameters)) {
+    foreach ($line in $Lines) {
         if ($line -match '^#{1,6}\s+') { Write-Host ('  '+($line -replace '^#{1,6}\s+','')) -ForegroundColor Cyan }
         else { Write-Host ('  '+($line -replace '\x60([^\x60]+)\x60','$1')) }
     }
 }
 
-function Open-WinSecHelp {
+function Show-WinSecHelp {
     param([string]$Domain='all',[string]$Collector,[string]$View)
-    if ($View -ne 'result') { Clear-Host }
-    Show-WinSecHelp @PSBoundParameters
-    Write-Host ''
-    Write-Host '  [Esc] Volver | [Q] Salir'
+    Show-WinSecHelpText -Lines @(Get-WinSecHelpLines @PSBoundParameters)
+}
+
+function Get-WinSecManualLines {
+    param([string]$Language='es')
+    $file=if ($Language -eq 'en') {'help/MANUAL.en.md'} else {'help/MANUAL.md'}
+    $path=Join-Path $script:WinSecRoot $file
+    Get-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
+}
+
+function Show-WinSecManual {
+    param([string]$Language='es')
+    Show-WinSecHelpText -Lines @(Get-WinSecManualLines -Language $Language)
+}
+
+function Open-WinSecManual {
+    param([string]$Language='es')
+    $loadedLanguage=''
+    $page=0
     while ($true) {
-        $key=Read-WinSecKey
-        if ($key.VirtualKeyCode -eq 27) { return $false }
-        if ('q' -eq [string]$key.Character) { return $true }
+        if ($loadedLanguage -ne $Language) {
+            $lines=@(Get-WinSecManualLines -Language $Language)
+            $topics=@(for ($i=0; $i -lt $lines.Count; $i++) {
+                if ($lines[$i] -match '^##\s+') { $i }
+            })
+            $menu=@(for ($i=0; $i -lt $topics.Count; $i++) {
+                '[{0}] {1}' -f ($i+1),($lines[$topics[$i]] -replace '^##\s+','')
+            })
+            $shortcuts=if ($topics.Count -gt 0 -and $topics.Count -le 9) { (1..$topics.Count) -join '' } else {''}
+            $loadedLanguage=$Language
+        }
+        Clear-Host
+        $keys=$shortcuts+'q'
+        if ($page -eq 0) {
+            if ($Language -eq 'es') {
+                $indexPrompt='Elige un tema.'
+                $languageOption='[E] English'
+                $languageKey='e'
+                $otherLanguage='en'
+            } else {
+                $indexPrompt='Choose a topic.'
+                $languageOption='[S] Español'
+                $languageKey='s'
+                $otherLanguage='es'
+            }
+            Show-WinSecHelpText -Lines (@($lines[0],'',$indexPrompt)+$menu+@('',$languageOption))
+            $keys+=$languageKey
+        } else {
+            $last=if ($page -lt $topics.Count) { $topics[$page]-1 } else {$lines.Count-1}
+            Show-WinSecHelpText -Lines $lines[$topics[$page-1]..$last]
+        }
+        $answer=Read-WinSecInput -Shortcuts $keys -Footer '[Esc] Back/Cancel | [Q] Exit'
+        if ($answer.Text -eq 'q') { return $true }
+        if ($answer.Cancelled) {
+            if ($page -eq 0) { return $false }
+            $page=0
+            continue
+        }
+        if ($page -eq 0 -and $answer.Text -eq $languageKey) {
+            $Language=$otherLanguage
+            continue
+        }
+        $selection=0
+        if ([int]::TryParse($answer.Text,[ref]$selection) -and $selection -ge 1 -and $selection -le $topics.Count) {
+            $page=$selection
+        }
+    }
+}
+
+function Open-WinSecHelp {
+    param([string]$Domain='all',[string]$Collector,[string]$View,[string]$Draft,$Session)
+    if ($View -ne 'result') { Clear-Host }
+    Show-WinSecHelp -Domain $Domain -Collector $Collector -View $View
+    $notice=switch ($View) {
+        'devices' {'Abre un equipo para ejecutar el comando.'}
+        'missingEvidence' {'Resuelve la confirmación de escaneo antes de ejecutar otro comando.'}
+    }
+    $area=$null
+    if ($null -ne $Session -and ($Session.Warning -or $Session.Notifications.Count -gt 0)) {
+        Show-WinSecNotifications -Session $Session
+        $area=$Session.MessageArea
+    }
+    while ($true) {
+        $answer=Read-WinSecInput -Shortcuts 'q' -CompleteCommands -CompletionDomain $Domain -CompletionCollector $Collector -InitialText $Draft -KeepDraft -PrefillCommand -MessageArea $area -NoLeadingSpace:($null -ne $area)
+        if ($answer.Cancelled -or $answer.HelpRequested -or $answer.Text -eq 'q') { return $answer }
+        $Draft=$answer.Text
+        if (-not $Draft) { continue }
+        if (-not $notice) { return $answer }
+        try { $command=ConvertFrom-WinSecInputCommand $Draft } catch { $command=@{} }
+        if ($command['Domain'] -eq 'man') {
+            try {
+                if (Open-WinSecManual -Language (Resolve-WinSecManualLanguage $command)) { $answer.Text='q'; return $answer }
+                Clear-Host
+                Show-WinSecHelp -Domain $Domain -Collector $Collector -View $View
+            } catch { Write-Host ('  '+$_.Exception.Message) -ForegroundColor Yellow }
+            $Draft=''
+            continue
+        }
+        Write-Host ('  '+$notice) -ForegroundColor Yellow
     }
 }
 

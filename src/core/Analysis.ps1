@@ -344,7 +344,6 @@ function Invoke-WinSecReportUnderDeviceLock {
         $path=Join-Path $Context.Base ($stem+'.report.'+$kind.ToLowerInvariant())
         Save-WinSecReportText -Path $path -Text $content[$kind]
         Add-WinSecNotification -Session $Session -Message ('File created: '+[IO.Path]::GetFileName($path))
-        Write-Host ('Reporte guardado: '+$path) -ForegroundColor Cyan
         $path
     }
 }

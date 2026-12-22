@@ -14,6 +14,47 @@ function Move-WinSecCursor {
     }
 }
 
+function Write-WinSecPaletteText {
+    param([string]$Text,[ConsoleColor]$Color,[switch]$NoNewline)
+    # Some console hosts report a Write-Host color without applying it to the buffer.
+    $restoreColor=$false
+    try {
+        $rawUI=$Host.UI.RawUI
+        $previousColor=$rawUI.ForegroundColor
+        $rawUI.ForegroundColor=$Color
+        $restoreColor=$true
+    } catch { }
+    try {
+        Write-Host $Text -ForegroundColor $Color -NoNewline:$NoNewline
+    } finally {
+        if ($restoreColor) { try { $rawUI.ForegroundColor=$previousColor } catch { } }
+    }
+}
+
+function Write-WinSecGuidanceLine {
+    param([string]$Line,[int]$EscapeLength,[int]$ExitOffset=-1,[switch]$NoNewline)
+    $start=0
+    if ($EscapeLength -gt 0) {
+        Write-Host '  ' -NoNewline
+        $label=$Line.Substring(2,$EscapeLength)
+        if ($Host.UI.SupportsVirtualTerminal) {
+            $escape=[char]27
+            Write-Host ("${escape}[38;2;215;149;77m${label}${escape}[39m") -NoNewline
+        } else {
+            Write-WinSecPaletteText -Text $label -Color DarkYellow -NoNewline
+        }
+        $start=2+$EscapeLength
+    }
+    if ($ExitOffset -lt 0) {
+        Write-Host $Line.Substring($start) -ForegroundColor DarkGray -NoNewline:$NoNewline
+        return
+    }
+    if ($ExitOffset -gt $start) {
+        Write-Host $Line.Substring($start,$ExitOffset-$start) -ForegroundColor DarkGray -NoNewline
+    }
+    Write-WinSecPaletteText -Text $Line.Substring($ExitOffset) -Color Red -NoNewline:$NoNewline
+}
+
 function Show-WinSecInputArea {
     param([string]$Text,[string[]]$Guidance,$Completion,$Area)
     $width=80
@@ -31,6 +72,31 @@ function Show-WinSecInputArea {
         }
         $lines.Add($line)
     }
+    $exitLabel='[Q] Exit'
+    $exitRow=$lines.Count
+    $exitColumn=0
+    $footer=if ($Guidance.Count -gt 0) {[string]$Guidance[-1]} else {''}
+    if ($footer.EndsWith($exitLabel,[StringComparison]::Ordinal)) {
+        $exitRow--
+        $remaining=$exitLabel.Length
+        while ($remaining -gt $lines[$exitRow].Length) {
+            $remaining-=$lines[$exitRow].Length
+            $exitRow--
+        }
+        $exitColumn=$lines[$exitRow].Length-$remaining
+    }
+    $escapeLengths=@{}
+    $escapeLabel='[Esc] Back/Cancel'
+    if ($footer.StartsWith($escapeLabel,[StringComparison]::Ordinal)) {
+        $row=$lines.Count-[int][math]::Ceiling($footer.Length/($width-3))
+        $remaining=$escapeLabel.Length
+        while ($remaining -gt 0) {
+            $part=[math]::Min($remaining,$lines[$row].Length)
+            $escapeLengths[$row]=$part
+            $remaining-=$part
+            $row++
+        }
+    }
     # Keep the caret on one visible row; retain the complete command in memory.
     $visible=$Text
     $capacity=$width-5
@@ -43,7 +109,8 @@ function Show-WinSecInputArea {
         for ($i=0; $i -lt $lines.Count; $i++) {
             if ($Area.Lines[$i] -cne $lines[$i]) {
                 Move-WinSecCursor ([System.Management.Automation.Host.Coordinates]::new(0,$Area.Origin.Y+$i+1))
-                Write-Host (('  '+$lines[$i]).PadRight($width-1)) -NoNewline -ForegroundColor DarkGray
+                $offset=if ($i -lt $exitRow) {-1} elseif ($i -eq $exitRow) {2+$exitColumn} else {2}
+                Write-WinSecGuidanceLine -Line (('  '+$lines[$i]).PadRight($width-1)) -EscapeLength $escapeLengths[$i] -ExitOffset $offset -NoNewline
             }
         }
         $Area.Lines=$lines.ToArray()
@@ -58,7 +125,10 @@ function Show-WinSecInputArea {
         Move-WinSecCursor $Area.Origin
     }
     Write-Host ('  > '+$visible)
-    foreach ($line in $lines) { Write-Host ('  '+$line) -ForegroundColor DarkGray }
+    for ($i=0; $i -lt $lines.Count; $i++) {
+        $offset=if ($i -lt $exitRow) {-1} elseif ($i -eq $exitRow) {2+$exitColumn} else {2}
+        Write-WinSecGuidanceLine -Line ('  '+$lines[$i]) -EscapeLength $escapeLengths[$i] -ExitOffset $offset
+    }
     $Area.Rows=1+$lines.Count
     $Area.Width=$width; $Area.Lines=$lines.ToArray()
     $Area.End=Get-WinSecCursor
@@ -85,15 +155,17 @@ function Clear-WinSecMessageArea {
 }
 
 function Read-WinSecInput {
-    param([string[]]$Hints=@(),[string]$Shortcuts='',[string[]]$Actions=@(),[string]$Footer='[Esc] Back/Cancel | [F1] Help | [Q] Exit',[switch]$NoLeadingSpace,[switch]$CompleteCommands,[string]$CompletionDomain='all',[string]$CompletionCollector,$MessageArea)
+    param([string[]]$Hints=@(),[string]$Shortcuts='',[string[]]$Actions=@(),[string]$Footer='[Esc] Back/Cancel | [F1] Help | [Q] Exit',[switch]$NoLeadingSpace,[switch]$CompleteCommands,[string]$CompletionDomain='all',[string]$CompletionCollector,$MessageArea,[string]$InitialText,[switch]$KeepDraft,[switch]$PrefillCommand)
     $guidance=@($Hints)
     if ($CompleteCommands) { $guidance+=@('[Tab] Complete | [Shift+Tab] Previous match') }
     $guidance+=@('',$Footer)
     if (-not $NoLeadingSpace) { Write-Host '' }
     $buffer=New-Object System.Text.StringBuilder
+    if ($PrefillCommand -and -not $InitialText) { $InitialText='winsec ' }
+    [void]$buffer.Append($InitialText)
     $area=[pscustomobject]@{Origin=$null;End=$null;Rows=0;Width=0;Lines=@()}
     $completion=$null
-    Show-WinSecInputArea -Text '' -Guidance $guidance -Area $area
+    Show-WinSecInputArea -Text $buffer.ToString() -Guidance $guidance -Area $area
     if ($null -ne $MessageArea -and $null -ne $area.Origin) {
         $row=[math]::Max(0,$area.Origin.Y-$MessageArea.Rows-$(if ($NoLeadingSpace) {0} else {1}))
         $MessageArea.Origin=[System.Management.Automation.Host.Coordinates]::new(0,$row)
@@ -103,15 +175,12 @@ function Read-WinSecInput {
         if ($key.VirtualKeyCode -in @(8,9,13) -or -not [char]::IsControl([char]$key.Character)) {
             Clear-WinSecMessageArea -Area $MessageArea
         }
-        if ($key.VirtualKeyCode -eq 27) {
+        if ($key.VirtualKeyCode -in @(27,112)) {
             Move-WinSecCursor $area.End
             Write-Host ''
-            return [pscustomobject]@{ Cancelled=$true; HelpRequested=$false; Action=''; Text='' }
-        }
-        if ($key.VirtualKeyCode -eq 112) {
-            Move-WinSecCursor $area.End
-            Write-Host ''
-            return [pscustomobject]@{ Cancelled=$false; HelpRequested=$true; Action=''; Text='' }
+            $draft=if ($KeepDraft) {$buffer.ToString()} else {''}
+            if ($PrefillCommand -and $draft.Trim() -eq 'winsec') { $draft='' }
+            return [pscustomobject]@{ Cancelled=($key.VirtualKeyCode -eq 27); HelpRequested=($key.VirtualKeyCode -eq 112); Action=''; Text=$draft }
         }
         if ($key.VirtualKeyCode -eq 9) {
             if (-not $CompleteCommands) { continue }
@@ -148,7 +217,10 @@ function Read-WinSecInput {
             Write-Host ''
             return [pscustomobject]@{ Cancelled=$false; HelpRequested=$false; Action=$keys[[int]$key.VirtualKeyCode]; Text='' }
         }
-        if ($key.VirtualKeyCode -eq 13) { break }
+        if ($key.VirtualKeyCode -eq 13) {
+            if ($PrefillCommand -and $buffer.ToString().Trim() -in @('','winsec')) { continue }
+            break
+        }
         if ($key.VirtualKeyCode -eq 8) {
             if ($buffer.Length -gt 0) {
                 [void]$buffer.Remove($buffer.Length-1,1)
@@ -160,7 +232,9 @@ function Read-WinSecInput {
         $character=[char]$key.Character
         if ([char]::IsControl($character)) { continue }
         if ($buffer.Length -ge 4096) { continue }
-        if ($buffer.Length -eq 0 -and $Shortcuts.IndexOf([string]$character,[StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        if ($Shortcuts.IndexOf([string]$character,[StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+            ($buffer.Length -eq 0 -or ($PrefillCommand -and $buffer.ToString().Trim() -eq 'winsec'))) {
+            [void]$buffer.Clear()
             [void]$buffer.Append($character)
             break
         }
@@ -217,6 +291,9 @@ function ConvertFrom-WinSecInputCommand {
         } else { throw 'No se admiten variables, expresiones ni ejecucion de PowerShell en este menu.' }
         if ($parameters.ContainsKey($parameter)) { throw ('Opcion repetida: '+$parameter+'.') }
         $parameters[$parameter]=$value
+    }
+    if ($parameters.ContainsKey('Language') -and $parameters['Domain'] -ne 'man') {
+        throw 'La opcion -Language solo se usa con winsec man.'
     }
     return $parameters
 }
