@@ -239,7 +239,12 @@ function Invoke-WinSecMenuCommand {
     try {
         winsec @Parameters -WarningAction SilentlyContinue -WarningVariable commandWarnings | Out-Host
     } finally {
-        foreach ($warning in $commandWarnings) { Add-WinSecWarning -Session $Session -Message ([string]$warning) }
+        foreach ($warning in $commandWarnings) {
+            $message=[string]$warning
+            # The outer WarningVariable also captures the DISM notice suppressed during collection.
+            if ($Parameters['Scan'] -and (Test-WinSecDismCompatibilityNotice -Message $message)) { continue }
+            Add-WinSecWarning -Session $Session -Message $message
+        }
     }
 }
 
