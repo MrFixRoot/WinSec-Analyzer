@@ -63,8 +63,8 @@ Open help for a section to see its controls.
 Analysis and correlation options
 
     -a <section or control>   → -Analyze. Chooses which saved evidence to analyze.
-    -n                        → -Nist. Shows which evidence is available for NIST CSF 2.0.
-    -w                        → -WinSecBaseline. Evaluates the applicable WinSec rules.
+    -n                        → -Nist. Saves Markdown with findings and NIST CSF 2.0 references.
+    -w                        → -WinSecBaseline. Saves Markdown with deviations, risks, and technical references.
     -r                        → -Correlate. Relates data from a single snapshot.
 
 Use one framework per analysis. With `-r` or `-Correlation`, the number selects a pair.
@@ -145,8 +145,8 @@ Each shortcut has a fixed target and accepts these options.
 
     -Scan (-s)                → Captures the shortcut's target.
     -Analyze (-a)             → Analyzes saved evidence for that target.
-    -Nist (-n)                → Shows which evidence is available for NIST CSF 2.0.
-    -WinSecBaseline (-w)      → Evaluates the applicable WinSec rules.
+    -Nist (-n)                → Exports Markdown with NIST CSF 2.0 references.
+    -WinSecBaseline (-w)      → Exports Markdown with risk and technical references.
     -Deep                     → Requests extra reads when available.
     -Snapshot                 → Selects a saved snapshot.
     -OutputRoot               → Sets the data folder.

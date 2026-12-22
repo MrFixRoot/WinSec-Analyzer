@@ -129,6 +129,7 @@ try {
         foreach ($folder in @('nistcsf','winsecbaseline')) {
             $exportRoot=Join-Path $context.Base ('export/'+$folder)
             Assert-Test (@(Get-ChildItem $exportRoot -Filter '*.json').Count -eq 2) 'Repeated analysis and section aliases must reuse the same export names.'
+            Assert-Test (@(Get-ChildItem $exportRoot -Filter '*.md').Count -eq 2) 'Markdown must reuse the same control and section names.'
             $controlExport=Get-Content (Join-Path $exportRoot 'windowsDefender.json') -Raw | ConvertFrom-Json
             $sectionExport=Read-WinSecContractJson (Join-Path $exportRoot 'networkSecurity.json')
             Assert-Test ($controlExport.scope.type -eq 'control' -and $controlExport.scope.id -eq 'WindowsDefender') 'Control exports must identify the selected collector.'
@@ -291,8 +292,9 @@ try {
         $reportPath=Invoke-WinSecReport -Context $correlationContext -Session $correlationEvents 6>$null
         Assert-Test (@($correlationEvents.Notifications).Count -eq 5) 'A newly created report must enqueue a creation event.'
         $report=Get-Content $reportPath -Raw | ConvertFrom-Json
-        Assert-Test (@($report.analyses).Count -eq 5) 'The report must index framework exports and all four correlation files.'
+        Assert-Test (@($report.analyses).Count -eq 6) 'The report must index both framework formats and all four correlation files.'
         Assert-Test (@($report.analyses | Where-Object {$_.path -eq 'export/nistcsf/networkSecurity.json'}).Count -eq 1) 'The report must retain an unambiguous relative export path.'
+        Assert-Test (@($report.analyses | Where-Object {$_.path -eq 'export/nistcsf/networkSecurity.md'}).Count -eq 1) 'The report must also index the readable analysis.'
         foreach ($result in $report.analyses) {
             Assert-Test ($result.sha256 -eq (Get-WinSecHash (Join-Path $correlationRoot $result.path))) 'Report entries must include the current result hashes.'
         }

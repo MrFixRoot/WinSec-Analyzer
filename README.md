@@ -42,8 +42,8 @@ volver a ejecutar consultas al equipo.
 
 1. **Scan (`-s`)**: consulta Windows 11, recoge propiedades seguras de cada
    fuente y guarda un JSON por collector mas un `manifest.json` con hashes.
-2. **Analyze (`-a <control|seccion> -n` o `-w`)**: lee y analiza el snapshot;
-   **no vuelve a consultar Windows**.
+2. **Analyze (`-a <control|seccion> -n` o `-w`)** lee la captura guardada y
+   exporta el análisis en Markdown. La operación solo lee evidencia guardada.
 3. **Correlate (`-r 1..4` o `-r` para todas)**: une configuraciones del MISMO
    snapshot, registra evidencia faltante y produce observaciones para revision.
 4. **Report (`-Report`)**: crea un indice JSON, HTML o CSV de lo recolectado y analizado.
@@ -408,26 +408,23 @@ En los comandos cortos, `-a` es un switch porque el objetivo ya esta definido.
 
 ## NIST CSF 2.0 y WinSec Baseline
 
-Las opciones se presentan en orden alfabetico y se ejecutan por separado:
+Los 32 controles tienen una lectura propia en Markdown. Un análisis de
+sección reúne los controles de esa sección y muestra qué evidencia se pudo verificar.
 
-- **NIST CSF 2.0 (`-n`):** relaciona evidencia local guardada con categorias
-  del marco. En cada categoria, `limitation` documenta el alcance de la
-  relacion y las subcategorias pertinentes. `evidence` muestra los collectors
-  del objetivo solicitado y sus estados en el snapshot elegido.
-  `EVIDENCE_AVAILABLE` indica que la evidencia de esos collectors en la captura
-  se verifico y esta registrada como `COMPLETED`. El resultado conserva
-  `score: null`.
-- **WinSec Baseline (`-w`):** la seleccion inicial para Windows 11 Pro cliente
-  comprueba el valor de configuracion de UAC (`EnableLUA`) y si SMBv1 esta
-  deshabilitado en el componente servidor local. El [paquete de reglas](config/baselines/WinSec/windows11-pro.json)
-  registra las fuentes tecnicas y las condiciones. Una observacion ausente,
-  parcial, invalida o con un valor inesperado da `NOT_ASSESSED`. Si ninguna
-  regla aplica al objetivo y al equipo del snapshot, devuelve `NOT_CONFIGURED`.
-  Las reglas fueron probadas con capturas sinteticas y el resultado conserva
-  `score: null`.
+- **NIST CSF 2.0 (`-n`)** relaciona los hallazgos técnicos con los resultados
+  del marco y enlaza la referencia correspondiente. El logro de esos resultados
+  se evalúa a nivel organizacional. [NIST CSWP 29](https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final)
+- **WinSec Baseline (`-w`)** explica cada desviación, su nivel de riesgo y
+  el ajuste técnico de referencia. Los criterios incluidos aplican a Windows 11
+  Pro cliente con los metadatos de edición y plataforma confirmados en la captura.
+  [Paquete de reglas](config/baselines/WinSec/windows11-pro.json)
 
-El mapeo de `config/mappings/nist-csf-2.0.json` toma como referencia el apendice A
-de la publicacion final. [NIST CSWP 29](https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final)
+La severidad es propia de WinSec y se asigna por hallazgo confirmado. Alto
+indica pérdida directa de una protección clave o de una fuente principal de
+auditoría. Medio indica debilitamiento de una protección cuya exposición depende
+del entorno. Bajo corresponde a un impacto técnico acotado. Las evidencias
+incompletas, los inventarios o los ajustes que requieren una política aprobada
+se señalan para revisión. El resultado técnico conserva `score: null`.
 
 ## Correlaciones entre dominios
 
@@ -493,11 +490,11 @@ device/
             │   └── systemSecurity+loggingAuditing.json
             └── export/
                 ├── nistcsf/
-                │   ├── windowsDefender.json
-                │   └── networkSecurity.json
+                │   ├── windowsDefender.md
+                │   └── networkSecurity.md
                 └── winsecbaseline/
-                    ├── windowsDefender.json
-                    └── networkSecurity.json
+                    ├── windowsDefender.md
+                    └── networkSecurity.md
 ```
 
 La ubicacion, ejemplos y nombres son ilustrativos. Nunca subir JSON reales
@@ -505,12 +502,12 @@ ni el directorio `device/` a repositorios publicos.
 
 Cada correlacion se guarda en `correlations/<seccion>+<seccion>.json` dentro
 del mismo run. La opcion 5 genera los cuatro archivos, sin otra copia conjunta.
-Los frameworks se guardan en `export/nistcsf/<control|seccion>.json` o
-`export/winsecbaseline/<control|seccion>.json`. Los nombres usan camelCase y la seccion
-canonica: `winsec -a network -n` genera `export/nistcsf/networkSecurity.json`.
-Repetir un analisis actualiza su archivo derivado; conserva los JSON fuente y
-su manifest. No se crea la carpeta `analysis/`. El reporte incluye las nuevas
-rutas y sus hashes.
+Los análisis se muestran en `export/nistcsf/<control|seccion>.md` o
+`export/winsecbaseline/<control|seccion>.md`. Por ejemplo,
+`winsec -a network -n` genera `export/nistcsf/networkSecurity.md`.
+Junto al Markdown se guarda el JSON técnico con el mismo nombre para las
+integraciones existentes. Repetir el análisis actualiza ambos archivos derivados.
+El reporte indexa sus rutas y hashes.
 
 La lectura admite los formatos de evidencia 1 y 2. La lectura del formato 3
 se limita a `WindowsFirewall`. Los snapshots historicos conservan sus archivos

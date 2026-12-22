@@ -1,0 +1,645 @@
+{
+  "schemaVersion": "1",
+  "controls": [
+    {
+      "id": "WindowsDefender",
+      "nist": [
+        "PR.PS-01",
+        "DE.CM-09"
+      ],
+      "review": "Contrasta el modo operativo y las preferencias con el antivirus aprobado. En modo pasivo, verifica qué producto proporciona la protección activa.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-antivirus",
+      "observations": [
+        {
+          "path": "data.computerStatus",
+          "label": "Estado del antivirus"
+        },
+        {
+          "path": "data.preferences",
+          "label": "Preferencias guardadas"
+        }
+      ]
+    },
+    {
+      "id": "WindowsFirewall",
+      "nist": [
+        "PR.PS-01",
+        "PR.IR-01"
+      ],
+      "review": "Revisa las reglas permitidas y el alcance por perfil frente a la política de red aprobada.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall",
+      "observations": [
+        {
+          "path": "data.profiles",
+          "label": "Perfiles"
+        },
+        {
+          "path": "data.rules",
+          "label": "Reglas activas"
+        }
+      ]
+    },
+    {
+      "id": "BitLocker",
+      "nist": [
+        "PR.DS-01"
+      ],
+      "review": "Compara la protección de los volúmenes adicionales con la política aplicable y revisa cualquier suspensión autorizada.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/operations-guide",
+      "observations": [
+        {
+          "path": "data.volumes",
+          "label": "Volúmenes registrados"
+        }
+      ]
+    },
+    {
+      "id": "SecureBoot",
+      "nist": [
+        "PR.PS-01"
+      ],
+      "review": "Contrasta el estado de arranque con el perfil de firmware del equipo.",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/secureboot/confirm-securebootuefi?view=windowsserver2025-ps",
+      "observations": [
+        {
+          "path": "data.enabled",
+          "label": "Estado de Secure Boot"
+        },
+        {
+          "path": "data.firmware",
+          "label": "Configuración de firmware visible"
+        }
+      ]
+    },
+    {
+      "id": "TPM",
+      "nist": [
+        "PR.PS-01",
+        "PR.DS-01"
+      ],
+      "review": "Verifica que las protecciones que dependen de TPM lo usen según la configuración autorizada.",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/trustedplatformmodule/get-tpm?view=windowsserver2025-ps",
+      "observations": [
+        {
+          "path": "data.tpm",
+          "label": "Estado del TPM"
+        }
+      ]
+    },
+    {
+      "id": "UAC",
+      "nist": [
+        "PR.PS-01"
+      ],
+      "review": "Contrasta los niveles de consentimiento y el escritorio seguro con el perfil autorizado.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration?tabs=reg",
+      "observations": [
+        {
+          "path": "data.policies",
+          "label": "Ajustes de elevación"
+        }
+      ]
+    },
+    {
+      "id": "CredentialGuard",
+      "nist": [
+        "PR.PS-01"
+      ],
+      "review": "Contrasta los servicios configurados y en ejecución con el perfil autorizado. Revisa requisitos de hardware, edición y reinicio antes de atribuir la diferencia a una configuración.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/identity-protection/credential-guard/",
+      "observations": [
+        {
+          "path": "data.deviceGuard",
+          "label": "Servicios y estado de VBS"
+        },
+        {
+          "path": "data.policy",
+          "label": "Política local"
+        }
+      ]
+    },
+    {
+      "id": "SmartScreen",
+      "nist": [
+        "PR.PS-01"
+      ],
+      "review": "Contrasta por separado las directivas de Windows y de Edge. Una directiva ausente puede delegar en los valores predeterminados.",
+      "source": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-windowsexplorer#enablesmartscreen",
+      "observations": [
+        {
+          "path": "data.policy",
+          "label": "Directiva de Windows"
+        },
+        {
+          "path": "data.edge",
+          "label": "Directiva de Edge"
+        }
+      ]
+    },
+    {
+      "id": "SMB",
+      "nist": [
+        "PR.PS-01"
+      ],
+      "review": "Contrasta firma, cifrado y acceso de invitado con el perfil aprobado para el cliente y el servidor.",
+      "source": "https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/detect-enable-and-disable-smbv1-v2-v3",
+      "observations": [
+        {
+          "path": "data.server",
+          "label": "Configuración del servidor SMB"
+        },
+        {
+          "path": "data.client",
+          "label": "Configuración del cliente SMB"
+        },
+        {
+          "path": "data.smb1Feature",
+          "label": "Característica SMBv1"
+        }
+      ]
+    },
+    {
+      "id": "RDP",
+      "nist": [
+        "PR.AA-03",
+        "PR.AA-05",
+        "PR.PS-01"
+      ],
+      "review": "Valida si el acceso remoto está autorizado y revisa los grupos y el alcance de firewall correspondientes.",
+      "source": "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access",
+      "observations": [
+        {
+          "path": "data.terminal",
+          "label": "Configuración de acceso remoto"
+        },
+        {
+          "path": "data.rdpTcp",
+          "label": "Configuración de autenticación RDP"
+        }
+      ]
+    },
+    {
+      "id": "WinRM",
+      "nist": [
+        "PR.PS-01",
+        "PR.DS-02"
+      ],
+      "review": "Contrasta transportes y listeners con los métodos de administración autorizados.",
+      "source": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-remotemanagement#allowunencryptedtraffic_service",
+      "observations": [
+        {
+          "path": "data.service",
+          "label": "Estado del servicio"
+        },
+        {
+          "path": "data.listeners",
+          "label": "Listeners guardados"
+        },
+        {
+          "path": "data.serviceAuth",
+          "label": "Directiva de autenticación"
+        }
+      ]
+    },
+    {
+      "id": "TCPListeners",
+      "nist": [
+        "ID.AM-03",
+        "PR.IR-01"
+      ],
+      "review": "Compara los endpoints con servicios y reglas de firewall autorizados. Una escucha local no demuestra alcance remoto.",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection",
+      "observations": [
+        {
+          "path": "data.tcp",
+          "label": "Escuchas TCP"
+        },
+        {
+          "path": "data.udp",
+          "label": "Endpoints UDP"
+        }
+      ]
+    },
+    {
+      "id": "NetworkAdapters",
+      "nist": [
+        "ID.AM-03",
+        "PR.IR-01"
+      ],
+      "review": "Compara adaptadores, perfiles y rutas con la red autorizada para el equipo.",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/netconnection/get-netconnectionprofile",
+      "observations": [
+        {
+          "path": "data.adapters",
+          "label": "Adaptadores"
+        },
+        {
+          "path": "data.networkProfiles",
+          "label": "Perfiles de red"
+        },
+        {
+          "path": "data.routes",
+          "label": "Rutas"
+        }
+      ]
+    },
+    {
+      "id": "DNSAndProxy",
+      "nist": [
+        "PR.PS-01"
+      ],
+      "review": "Contrasta resolutores y configuración de proxy con los valores autorizados. La vista del proxy de usuario corresponde al perfil que ejecutó la captura.",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/dnsclient/get-dnsclientserveraddress",
+      "observations": [
+        {
+          "path": "data.dnsServers",
+          "label": "Registros de resolutores"
+        },
+        {
+          "path": "data.dnsClients",
+          "label": "Clientes DNS"
+        },
+        {
+          "path": "data.proxy",
+          "label": "Configuración de proxy visible"
+        }
+      ]
+    },
+    {
+      "id": "LocalUsers",
+      "nist": [
+        "PR.AA-01",
+        "PR.AA-03"
+      ],
+      "review": "Contrasta cuentas habilitadas y excepciones de autenticación con el inventario autorizado.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/identity-protection/access-control/local-accounts",
+      "observations": [
+        {
+          "path": "data.users",
+          "label": "Cuentas locales"
+        }
+      ]
+    },
+    {
+      "id": "LocalGroups",
+      "nist": [
+        "PR.AA-01",
+        "PR.AA-05"
+      ],
+      "review": "Compara las membresías directas con los permisos aprobados. Revisa por separado las membresías transitivas.",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.localaccounts/get-localgroupmember",
+      "observations": [
+        {
+          "path": "data.groups",
+          "label": "Grupos locales"
+        },
+        {
+          "path": "data.memberships",
+          "label": "Membresías directas"
+        }
+      ]
+    },
+    {
+      "id": "LocalAdministrators",
+      "nist": [
+        "PR.AA-05"
+      ],
+      "review": "Compara cada miembro directo con las autorizaciones de administración. El tamaño del grupo por sí solo no acredita un exceso de permisos.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/identity-protection/access-control/local-accounts",
+      "observations": [
+        {
+          "path": "data.members",
+          "label": "Miembros directos"
+        }
+      ]
+    },
+    {
+      "id": "GuestAccount",
+      "nist": [
+        "PR.AA-01",
+        "PR.AA-03"
+      ],
+      "review": "Revisa cualquier excepción aprobada para la cuenta integrada de invitado.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/identity-protection/access-control/local-accounts#guest",
+      "observations": [
+        {
+          "path": "data.guests",
+          "label": "Cuentas de invitado identificadas"
+        }
+      ]
+    },
+    {
+      "id": "PasswordPolicy",
+      "nist": [
+        "PR.AA-03"
+      ],
+      "review": "Revisa la longitud y las condiciones de bloqueo en la salida localizada. Confirma aparte las directivas de dominio o MDM si aplican.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/password-policy",
+      "observations": [
+        {
+          "path": "data.rawOutput",
+          "label": "Líneas de política local"
+        }
+      ]
+    },
+    {
+      "id": "PrivilegeRights",
+      "nist": [
+        "PR.AA-05"
+      ],
+      "review": "Compara las asignaciones registradas con los derechos aprobados y resuelve las identidades pendientes en un entorno autorizado.",
+      "source": "https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/user-rights-assignment",
+      "observations": [
+        {
+          "path": "data.userRights",
+          "label": "Asignaciones de derechos locales"
+        }
+      ]
+    },
+    {
+      "id": "Services",
+      "nist": [
+        "ID.AM-02",
+        "PR.PS-01"
+      ],
+      "review": "Compara los servicios y su inicio con el inventario autorizado antes de clasificar una entrada como innecesaria.",
+      "source": "https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-service",
+      "observations": [
+        {
+          "path": "data.services",
+          "label": "Servicios"
+        }
+      ]
+    },
+    {
+      "id": "WindowsFeatures",
+      "nist": [
+        "ID.AM-02",
+        "PR.PS-01"
+      ],
+      "review": "Contrasta las características instaladas con el perfil autorizado. El estado de una característica es distinto del estado operativo del servicio.",
+      "source": "https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/smbv1-not-installed-by-default-in-windows",
+      "observations": [
+        {
+          "path": "data.features",
+          "label": "Características registradas"
+        }
+      ]
+    },
+    {
+      "id": "StartupEntries",
+      "nist": [
+        "ID.AM-02",
+        "PR.PS-05"
+      ],
+      "review": "Compara las entradas de inicio con el inventario aprobado y verifica por separado la procedencia de las entradas dudosas.",
+      "source": "https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-startupcommand",
+      "observations": [
+        {
+          "path": "data.entries",
+          "label": "Entradas de inicio"
+        }
+      ]
+    },
+    {
+      "id": "SystemHardening",
+      "nist": [
+        "PR.PS-01"
+      ],
+      "review": "Revisa LSA, AutoRun, medios extraíbles y asistencia remota frente a la política efectiva del equipo.",
+      "source": "https://learn.microsoft.com/en-us/azure/governance/policy/samples/guest-configuration-baseline-windows",
+      "observations": [
+        {
+          "path": "data.lsa",
+          "label": "Directivas LSA"
+        },
+        {
+          "path": "data.wdigest",
+          "label": "Directiva WDigest"
+        },
+        {
+          "path": "data.autorun",
+          "label": "Directiva AutoRun"
+        },
+        {
+          "path": "data.removableStorage",
+          "label": "Directiva de almacenamiento extraíble"
+        },
+        {
+          "path": "data.remoteAssistance",
+          "label": "Directiva de asistencia remota"
+        }
+      ]
+    },
+    {
+      "id": "PowerShellPolicy",
+      "nist": [
+        "PR.PS-01"
+      ],
+      "review": "Compara la política efectiva y su precedencia con el perfil operativo. Microsoft describe la política de ejecución como una protección contra usos involuntarios, sin una frontera de seguridad.",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-7.5",
+      "observations": [
+        {
+          "path": "data.executionPolicies",
+          "label": "Ámbitos de política"
+        }
+      ]
+    },
+    {
+      "id": "InstalledSoftware",
+      "nist": [
+        "ID.AM-02",
+        "PR.PS-02"
+      ],
+      "review": "Compara software y versiones con el inventario autorizado y el ciclo de soporte del fabricante antes de atribuir vulnerabilidades.",
+      "source": "https://learn.microsoft.com/en-us/windows/win32/msi/uninstall-registry-key",
+      "observations": [
+        {
+          "path": "data.software",
+          "label": "Entradas de software"
+        }
+      ]
+    },
+    {
+      "id": "AuditPolicy",
+      "nist": [
+        "PR.PS-04",
+        "DE.CM-09"
+      ],
+      "review": "Revisa el contenido localizado contra las subcategorías de auditoría aprobadas. La presencia de la tabla acredita disponibilidad para revisión.",
+      "source": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/audit-policy-recommendations?tabs=winclient",
+      "observations": [
+        {
+          "path": "data.csvOutput",
+          "label": "Líneas de auditoría"
+        }
+      ]
+    },
+    {
+      "id": "PowerShellLogging",
+      "nist": [
+        "PR.PS-04",
+        "DE.CM-09"
+      ],
+      "review": "Contrasta las directivas de Windows PowerShell con el plan de auditoría. Verifica por separado la configuración de PowerShell 7 y la recepción de eventos.",
+      "source": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowspowershell#turnonpowershellscriptblocklogging",
+      "observations": [
+        {
+          "path": "data.HKLM:_ScriptBlockLogging",
+          "label": "Política de bloques de script del equipo"
+        },
+        {
+          "path": "data.HKLM:_ModuleLogging",
+          "label": "Política de módulos del equipo"
+        },
+        {
+          "path": "data.HKLM:_Transcription",
+          "label": "Política de transcripción del equipo"
+        }
+      ]
+    },
+    {
+      "id": "EventLogConfiguration",
+      "nist": [
+        "PR.PS-04",
+        "DE.CM-09"
+      ],
+      "review": "Revisa tamaño, retención y envío de los canales requeridos. Sysmon puede estar ausente cuando es opcional para el perfil.",
+      "source": "https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.eventing.reader.eventlogconfiguration.isenabled",
+      "observations": [
+        {
+          "path": "data.logs",
+          "label": "Canales registrados"
+        }
+      ]
+    },
+    {
+      "id": "WindowsUpdate",
+      "nist": [
+        "PR.PS-02"
+      ],
+      "review": "Contrasta las directivas y el origen de actualización con el plan de mantenimiento del equipo.",
+      "source": "https://learn.microsoft.com/en-us/windows/deployment/update/waas-wu-settings#configuring-automatic-updates-by-editing-the-registry",
+      "observations": [
+        {
+          "path": "data.policy",
+          "label": "Política de Windows Update"
+        },
+        {
+          "path": "data.auPolicy",
+          "label": "Política de actualizaciones automáticas"
+        },
+        {
+          "path": "data.wuauserv",
+          "label": "Estado de Windows Update"
+        }
+      ]
+    },
+    {
+      "id": "InstalledHotfixes",
+      "nist": [
+        "PR.PS-02"
+      ],
+      "review": "Compara los hotfixes visibles con el historial de servicio de la edición y compilación. Get-HotFix enumera QFE y requiere evidencia adicional para evaluar cobertura.",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-hotfix?view=powershell-5.1",
+      "observations": [
+        {
+          "path": "data.hotfixes",
+          "label": "Hotfixes visibles"
+        }
+      ]
+    },
+    {
+      "id": "PendingReboot",
+      "nist": [
+        "PR.PS-02"
+      ],
+      "review": "Revisa los indicadores de Windows Update y del mantenimiento de componentes dentro de la ventana de reinicio. El indicador de archivos pendientes puede tener otros orígenes.",
+      "source": "https://learn.microsoft.com/en-us/windows/deployment/update/waas-restart",
+      "observations": [
+        {
+          "path": "data.indicators.windowsUpdateRebootRequired",
+          "label": "Reinicio pendiente según Windows Update",
+          "format": "boolean"
+        },
+        {
+          "path": "data.indicators.componentBasedServicingRebootPending",
+          "label": "Reinicio pendiente según mantenimiento de componentes",
+          "format": "boolean"
+        },
+        {
+          "path": "data.indicators.pendingFileRenameOperations",
+          "label": "Operaciones pendientes sobre archivos",
+          "format": "boolean"
+        }
+      ]
+    }
+  ],
+  "outcomes": [
+    {
+      "id": "PR.PS-01",
+      "outcome": "Gestión de configuraciones de las plataformas.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=25"
+    },
+    {
+      "id": "PR.PS-02",
+      "outcome": "Mantenimiento y retirada de software según el riesgo.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=25"
+    },
+    {
+      "id": "PR.PS-04",
+      "outcome": "Generación y disponibilidad de registros para monitorización.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=25"
+    },
+    {
+      "id": "PR.PS-05",
+      "outcome": "Prevención de instalación y ejecución de software no autorizado.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=25"
+    },
+    {
+      "id": "PR.IR-01",
+      "outcome": "Protección de redes y entornos frente al acceso y uso no autorizados.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=25"
+    },
+    {
+      "id": "PR.DS-01",
+      "outcome": "Protección de los datos en reposo.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=25"
+    },
+    {
+      "id": "PR.DS-02",
+      "outcome": "Protección de los datos en tránsito.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=25"
+    },
+    {
+      "id": "PR.AA-01",
+      "outcome": "Gestión de identidades y credenciales autorizadas.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=24"
+    },
+    {
+      "id": "PR.AA-03",
+      "outcome": "Autenticación de usuarios, servicios y hardware.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=24"
+    },
+    {
+      "id": "PR.AA-05",
+      "outcome": "Gestión y revisión de permisos con privilegio mínimo.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=25"
+    },
+    {
+      "id": "ID.AM-02",
+      "outcome": "Inventario de software, servicios y sistemas.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=23"
+    },
+    {
+      "id": "ID.AM-03",
+      "outcome": "Representación de comunicaciones de red y flujos autorizados.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=23"
+    },
+    {
+      "id": "DE.CM-09",
+      "outcome": "Monitorización de plataformas y datos para detectar eventos adversos.",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.29.pdf#page=26"
+    }
+  ]
+}
