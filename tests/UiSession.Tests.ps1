@@ -551,9 +551,10 @@ try {
 
         $command=${function:winsec}
         function winsec {
-            [CmdletBinding()]param([switch]$Fail)
+            [CmdletBinding()]param([switch]$Fail,[switch]$Scan,[switch]$CompatNotice)
             Write-Warning 'SYNTHETIC subsource warning'
             Write-Warning 'SYNTHETIC subsource warning'
+            if ($CompatNotice) { Write-Warning 'El modulo Dism usa WinPSCompatSession. Consulte Import-Module -SkipEditionCheck.' }
             if ($Fail) { throw 'SYNTHETIC command failure' }
         }
         $commandSession=New-WinSecSession -OutputRoot $testRoot
@@ -561,6 +562,13 @@ try {
         Assert-Test ($commandOutput.Count -eq 0 -and @($commandSession.Warning).Count -eq 1) 'Warnings from nested commands must be queued once without leaking to the live output.'
         Assert-Throws {Invoke-WinSecMenuCommand -Session $commandSession -Parameters @{Fail=$true}} 'A failing command must still propagate its error after queuing subsource warnings.'
         Assert-Test (@($commandSession.Warning).Count -eq 1) 'Subsource warnings must also be retained without duplicates when a command throws.'
+        foreach ($scan in @($true,$false)) {
+            $commandSession=New-WinSecSession -OutputRoot $testRoot
+            Invoke-WinSecMenuCommand -Session $commandSession -Parameters @{Scan=$scan;CompatNotice=$true}
+            $noticeExpected=-not $scan -or $PSVersionTable.PSEdition -ne 'Core'
+            Assert-Test (([bool](@($commandSession.Warning) -match 'WinPSCompatSession')) -eq $noticeExpected -and
+                @($commandSession.Warning) -contains 'SYNTHETIC subsource warning') 'Only a Core scan may omit the DISM compatibility notice while keeping provider warnings.'
+        }
         ${function:winsec}=$command
 
         $readKey=${function:Read-WinSecKey}

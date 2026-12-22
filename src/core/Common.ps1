@@ -96,6 +96,19 @@ function Select-WinSecProperties {
             catch { throw ('PROPERTY_READ_FAILED: '+$n) }
             if ($v -is [System.Enum]) { $v=[string]$v }
             elseif ($v -is [DateTime]) { $v=$v.ToUniversalTime().ToString('o') }
+            elseif ($v -is [System.Security.Principal.SecurityIdentifier]) {
+                $domainSid=$v.AccountDomainSid
+                # The domain SID references itself. Keep its fields and end the repeating reference with its value.
+                $domain=$null
+                if ($null -ne $domainSid) {
+                    $domain=[ordered]@{
+                        BinaryLength=$domainSid.BinaryLength
+                        AccountDomainSid=$domainSid.Value
+                        Value=$domainSid.Value
+                    }
+                }
+                $v=[ordered]@{BinaryLength=$v.BinaryLength;AccountDomainSid=$domain;Value=$v.Value}
+            }
             $out[$n]=$v
         }
     }
@@ -120,6 +133,11 @@ function Get-WinSecRegistryValues {
 function Test-WinSecCommand {
     param([string]$Name)
     return ($null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue))
+}
+
+function Test-WinSecDismCompatibilityNotice {
+    param([string]$Message)
+    return ($PSVersionTable.PSEdition -eq 'Core' -and $Message -match '(?s)\bDism\b.*\bWinPSCompatSession\b.*-SkipEditionCheck\b')
 }
 
 function Get-WinSecWindowsOptionalFeature {
