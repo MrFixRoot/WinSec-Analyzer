@@ -1,9 +1,0 @@
-* text=auto
-*.ps1 text eol=crlf
-*.psm1 text eol=crlf
-*.psd1 text eol=crlf
-*.json text eol=lf
-*.md text eol=lf
-
-# The registry pilot review is bound to the CRLF bytes of these definitions.
-tools/registry-pilot-definitions.json text eol=crlf
