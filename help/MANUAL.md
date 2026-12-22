@@ -63,8 +63,8 @@ Abre la ayuda de una sección para ver sus controles.
 Opciones de análisis y correlación
 
     -a <sección o control>    → -Analyze. Selecciona la evidencia guardada que se va a analizar.
-    -n                        → -Nist. Muestra la evidencia disponible para NIST CSF 2.0.
-    -w                        → -WinSecBaseline. Evalúa las reglas propias aplicables.
+    -n                        → -Nist. Guarda un Markdown con hallazgos y referencias de NIST CSF 2.0.
+    -w                        → -WinSecBaseline. Guarda un Markdown con desviaciones, riesgos y referencias técnicas.
     -r                        → -Correlate. Cruza datos de una misma captura.
 
 Usa un solo marco por análisis. Con `-r` o `-Correlation`, el número elige el par.
@@ -145,8 +145,8 @@ Cada comando fija su objetivo y admite las siguientes opciones.
 
     -Scan (-s)                → Captura el objetivo del comando corto.
     -Analyze (-a)             → Analiza la evidencia guardada de ese objetivo.
-    -Nist (-n)                → Muestra la evidencia disponible para NIST CSF 2.0.
-    -WinSecBaseline (-w)      → Evalúa las reglas propias aplicables.
+    -Nist (-n)                → Exporta el análisis Markdown con referencias de NIST CSF 2.0.
+    -WinSecBaseline (-w)      → Exporta el análisis Markdown con riesgos y referencias técnicas.
     -Deep                     → Solicita lecturas adicionales si están disponibles.
     -Snapshot                 → Selecciona una captura guardada.
     -OutputRoot               → Indica la carpeta de datos.

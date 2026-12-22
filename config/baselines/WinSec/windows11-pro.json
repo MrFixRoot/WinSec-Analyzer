@@ -3,19 +3,19 @@
   "framework": "WinSec Baseline",
   "baseline": {
     "name": "WinSec Baseline para Windows 11 Pro",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "targetOS": "Windows11",
     "edition": "Professional",
-    "profile": "Configuracion local del cliente",
+    "profile": "Configuración local del cliente",
     "source": "PROJECT_AUTHORED"
   },
   "productType": 1,
   "verified": true,
-  "note": "Reglas propias para evaluar configuracion local guardada. Verificacion sintetica de las condiciones.",
+  "note": "Criterios de configuración local de Windows, contrastados con documentación técnica y casos sintéticos. Los inventarios y las excepciones de política requieren contexto.",
   "rules": [
     {
       "id": "WSB-UAC-001",
-      "title": "Modo de aprobacion de administrador configurado como habilitado",
+      "title": "Modo de aprobación de administrador habilitado",
       "verified": true,
       "severity": "MEDIUM",
       "source": "https://learn.microsoft.com/en-us/windows/security/application-security/application-control/user-account-control/settings-and-configuration?tabs=reg",
@@ -23,11 +23,15 @@
       "path": "data.policies.values.EnableLUA",
       "operator": "equals",
       "expected": 1,
-      "allowedValues": [0, 1]
+      "allowedValues": [
+        0,
+        1
+      ],
+      "rationale": "Desactivar EnableLUA elimina parte de la separación entre el uso habitual de una cuenta administradora y las operaciones que requieren elevación."
     },
     {
       "id": "WSB-SMB-001",
-      "title": "SMBv1 deshabilitado en la configuracion del componente servidor",
+      "title": "SMBv1 deshabilitado en el servidor local",
       "verified": true,
       "severity": "MEDIUM",
       "source": "https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/detect-enable-and-disable-smbv1-v2-v3",
@@ -35,7 +39,317 @@
       "path": "data.server.EnableSMB1Protocol",
       "operator": "isfalse",
       "expected": false,
-      "allowedValues": [false, true]
+      "allowedValues": [
+        false,
+        true
+      ],
+      "rationale": "Mantener habilitado un protocolo heredado amplía la superficie del servicio de archivos."
+    },
+    {
+      "id": "WSB-DEF-001",
+      "title": "Protección en tiempo real de Defender en modo activo",
+      "verified": true,
+      "severity": "HIGH",
+      "source": "https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-antivirus",
+      "collector": "WindowsDefender",
+      "path": "data.computerStatus.RealTimeProtectionEnabled",
+      "operator": "equals",
+      "expected": true,
+      "allowedValues": [
+        false,
+        true
+      ],
+      "rationale": "Cuando Defender es el antivirus activo, desactivar esta protección reduce la detección durante el acceso a archivos y la ejecución.",
+      "when": {
+        "path": "data.computerStatus.AMRunningMode",
+        "expected": "Normal",
+        "allowedValues": [
+          "Normal",
+          "Passive Mode",
+          "SxS Passive Mode",
+          "EDR Block Mode",
+          "Not running"
+        ]
+      }
+    },
+    {
+      "id": "WSB-FW-001",
+      "title": "Firewall habilitado en los perfiles registrados",
+      "verified": true,
+      "severity": "HIGH",
+      "source": "https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall",
+      "collector": "WindowsFirewall",
+      "path": "data.profiles",
+      "operator": "istrue",
+      "expected": true,
+      "allowedValues": [
+        false,
+        true,
+        "False",
+        "True"
+      ],
+      "rationale": "Un perfil desactivado deja de aplicar el filtrado local de Windows Firewall mientras ese perfil esté en uso.",
+      "itemPath": "Enabled",
+      "minimumItems": 1
+    },
+    {
+      "id": "WSB-BDE-001",
+      "title": "Protección BitLocker activa en el volumen del sistema",
+      "verified": true,
+      "severity": "HIGH",
+      "source": "https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/operations-guide",
+      "collector": "BitLocker",
+      "path": "data.volumes",
+      "operator": "equals",
+      "expected": "On",
+      "allowedValues": [
+        "Off",
+        "On"
+      ],
+      "rationale": "Con la protección desactivada, el cifrado del volumen por sí solo no garantiza la protección de los datos ante acceso físico.",
+      "itemPath": "ProtectionStatus",
+      "minimumItems": 1,
+      "where": {
+        "path": "VolumeType",
+        "expected": "OperatingSystem",
+        "allowedValues": [
+          "OperatingSystem",
+          "FixedData",
+          "RemovableData",
+          "Unknown"
+        ]
+      }
+    },
+    {
+      "id": "WSB-BOOT-001",
+      "title": "Arranque seguro habilitado",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/secureboot/confirm-securebootuefi?view=windowsserver2025-ps",
+      "collector": "SecureBoot",
+      "path": "data.enabled",
+      "operator": "equals",
+      "expected": true,
+      "allowedValues": [
+        false,
+        true
+      ],
+      "rationale": "Desactivar Secure Boot reduce la validación de los componentes que se ejecutan antes de cargar Windows."
+    },
+    {
+      "id": "WSB-TPM-001",
+      "title": "TPM listo para su uso",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/powershell/module/trustedplatformmodule/get-tpm?view=windowsserver2025-ps",
+      "collector": "TPM",
+      "path": "data.tpm.TpmReady",
+      "operator": "equals",
+      "expected": true,
+      "allowedValues": [
+        false,
+        true
+      ],
+      "rationale": "Si el TPM no está listo, las protecciones que dependen de él pueden quedar limitadas. El estado requiere comprobar el aprovisionamiento y el hardware."
+    },
+    {
+      "id": "WSB-SMART-001",
+      "title": "Directiva de SmartScreen de Windows habilitada",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-windowsexplorer#enablesmartscreen",
+      "collector": "SmartScreen",
+      "path": "data.policy.values.EnableSmartScreen",
+      "operator": "equals",
+      "expected": 1,
+      "allowedValues": [
+        0,
+        1
+      ],
+      "rationale": "La desactivación explícita elimina advertencias de reputación para aplicaciones descargadas que cubre esta directiva."
+    },
+    {
+      "id": "WSB-RDP-001",
+      "title": "Autenticación a nivel de red para Escritorio remoto habilitado",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/remote-desktop-allow-access",
+      "collector": "RDP",
+      "path": "data.rdpTcp.values.UserAuthentication",
+      "operator": "equals",
+      "expected": 1,
+      "allowedValues": [
+        0,
+        1
+      ],
+      "rationale": "Con RDP permitido, desactivar NLA reduce la autenticación previa al establecimiento de la sesión.",
+      "when": {
+        "path": "data.terminal.values.fDenyTSConnections",
+        "expected": 0,
+        "allowedValues": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "WSB-WRM-001",
+      "title": "Tráfico sin cifrar deshabilitado por directiva",
+      "verified": true,
+      "severity": "HIGH",
+      "source": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-remotemanagement#allowunencryptedtraffic_service",
+      "collector": "WinRM",
+      "path": "data.serviceAuth.values.AllowUnencryptedTraffic",
+      "operator": "equals",
+      "expected": 0,
+      "allowedValues": [
+        0,
+        1
+      ],
+      "rationale": "La directiva permite tráfico de administración sin cifrado y reduce la protección que recibirían las sesiones afectadas."
+    },
+    {
+      "id": "WSB-USER-001",
+      "title": "Requisito de contraseña habilitado para las cuentas de origen local activas",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows/security/identity-protection/access-control/local-accounts",
+      "collector": "LocalUsers",
+      "path": "data.users",
+      "operator": "equals",
+      "expected": true,
+      "allowedValues": [
+        false,
+        true
+      ],
+      "rationale": "El indicador permite una cuenta de origen local sin exigir contraseña. Revisa si la configuración corresponde a una excepción autorizada. El valor no demuestra que la contraseña esté vacía ni describe otros métodos de autenticación.",
+      "itemPath": "PasswordRequired",
+      "minimumItems": 1,
+      "where": [
+        {
+          "path": "Enabled",
+          "expected": true,
+          "allowedValues": [false, true]
+        },
+        {
+          "path": "PrincipalSource",
+          "expected": "Local"
+        }
+      ]
+    },
+    {
+      "id": "WSB-GUEST-001",
+      "title": "Cuenta de invitado integrada deshabilitada",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows/security/identity-protection/access-control/local-accounts#guest",
+      "collector": "GuestAccount",
+      "path": "data.guests",
+      "operator": "equals",
+      "expected": false,
+      "allowedValues": [
+        false,
+        true
+      ],
+      "rationale": "La cuenta integrada habilitada crea una vía de acceso de invitado que debe justificarse y restringirse expresamente.",
+      "itemPath": "Enabled",
+      "minimumItems": 1,
+      "maximumItems": 1
+    },
+    {
+      "id": "WSB-WDIGEST-001",
+      "title": "Almacenamiento de credenciales WDigest deshabilitado",
+      "verified": true,
+      "severity": "HIGH",
+      "source": "https://learn.microsoft.com/en-us/azure/governance/policy/samples/guest-configuration-baseline-windows",
+      "collector": "SystemHardening",
+      "path": "data.wdigest.values.UseLogonCredential",
+      "operator": "equals",
+      "expected": 0,
+      "allowedValues": [
+        0,
+        1
+      ],
+      "rationale": "Esta configuración permite conservar credenciales asociadas a WDigest en memoria y aumenta el impacto de un acceso no autorizado al equipo."
+    },
+    {
+      "id": "WSB-PSLOG-001",
+      "title": "Registro de bloques de script de Windows PowerShell habilitado",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-windowspowershell#turnonpowershellscriptblocklogging",
+      "collector": "PowerShellLogging",
+      "path": "data.HKLM:_ScriptBlockLogging.values.EnableScriptBlockLogging",
+      "operator": "equals",
+      "expected": 1,
+      "allowedValues": [
+        0,
+        1
+      ],
+      "rationale": "La política de equipo deshabilitada reduce la trazabilidad del contenido de scripts de Windows PowerShell cubiertos por esta directiva."
+    },
+    {
+      "id": "WSB-EVENT-001",
+      "title": "Canal de eventos Security habilitado",
+      "verified": true,
+      "severity": "HIGH",
+      "source": "https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.eventing.reader.eventlogconfiguration.isenabled",
+      "collector": "EventLogConfiguration",
+      "path": "data.logs",
+      "operator": "equals",
+      "expected": true,
+      "allowedValues": [
+        false,
+        true
+      ],
+      "rationale": "El canal deshabilitado impide registrar entradas nuevas por esa vía y reduce la trazabilidad de auditoría.",
+      "itemPath": "IsEnabled",
+      "minimumItems": 1,
+      "maximumItems": 1,
+      "where": {
+        "path": "LogName",
+        "expected": "Security"
+      }
+    },
+    {
+      "id": "WSB-WU-001",
+      "title": "Actualizaciones automáticas permitidas por la directiva local",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows/deployment/update/waas-wu-settings#configuring-automatic-updates-by-editing-the-registry",
+      "collector": "WindowsUpdate",
+      "path": "data.auPolicy.values.NoAutoUpdate",
+      "operator": "equals",
+      "expected": 0,
+      "allowedValues": [
+        0,
+        1
+      ],
+      "rationale": "Desactivar las actualizaciones automáticas puede retrasar la incorporación de correcciones. Revisa si existe un mecanismo de actualización administrado que cubra el equipo."
+    },
+    {
+      "id": "WSB-FEAT-001",
+      "title": "Componente opcional cliente SMBv1 deshabilitado",
+      "verified": true,
+      "severity": "MEDIUM",
+      "source": "https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/smbv1-not-installed-by-default-in-windows",
+      "collector": "WindowsFeatures",
+      "path": "data.features",
+      "operator": "notequals",
+      "expected": "Enabled",
+      "allowedValues": [
+        "Enabled",
+        "Disabled",
+        "DisabledWithPayloadRemoved"
+      ],
+      "rationale": "El componente cliente SMBv1 habilitado permite el uso del protocolo heredado en las conexiones donde esté disponible.",
+      "itemPath": "State",
+      "minimumItems": 1,
+      "maximumItems": 1,
+      "where": {
+        "path": "FeatureName",
+        "expected": "SMB1Protocol-Client"
+      }
     }
   ]
 }

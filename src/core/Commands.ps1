@@ -17,9 +17,11 @@ function Invoke-WinSecNamedAnalysisUnderDeviceLock {
     $productType=$context.Manifest.os.PSObject.Properties['productType']
     if ($null -ne $productType -and [int]$productType.Value -ne 1) { throw 'El snapshot no corresponde a Windows 11 cliente.' }
     if ($Framework) {
-        if ($Framework -eq 'nist') { $data=Invoke-WinSecNISTAnalysis -Context $context -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter }
-        else { $data=Invoke-WinSecBaselineAnalysis -Context $context -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter }
-        [void](Save-WinSecAnalysis -Context $context -Name $Framework -Data $data -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter -Session $Session)
+        $filters=@{Context=$context;CollectorFilter=$CollectorFilter;DomainFilter=$DomainFilter;EvidenceCache=@{}}
+        $baseline=Invoke-WinSecBaselineAnalysis @filters
+        $data=if ($Framework -eq 'nist') { Invoke-WinSecNISTAnalysis @filters } else { $baseline }
+        $publication=Get-WinSecFrameworkPublication @filters -Baseline $baseline
+        [void](Save-WinSecAnalysis -Context $context -Name $Framework -Data $data -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter -Session $Session -Publication $publication)
         Write-Host ('  [{0}] {1}' -f $data.status,$data.framework) -ForegroundColor Yellow
         if ($Framework -eq 'winsec') {
             foreach ($finding in @($data.findings)) {

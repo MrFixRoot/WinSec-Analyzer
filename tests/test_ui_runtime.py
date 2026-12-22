@@ -71,6 +71,10 @@ class UiSessionTests(unittest.TestCase):
         self._check_powershell_script("Reporting.Tests.ps1")
 
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_framework_markdown_for_all_controls(self):
+        self._check_powershell_script("AnalysisMarkdown.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_registry_review_and_projection_plan(self):
         self._check_powershell_script("RegistryReview.Tests.ps1")
 
