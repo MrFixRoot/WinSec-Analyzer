@@ -10,7 +10,7 @@
             $relative=$requested.Substring($project.Length)
             $first=($relative -split '[\\/]')[0].ToLowerInvariant()
             if ($first -notin @('device','devices','scans','snapshots','evidence','output','reports','logs','tmp','temp','artifacts')) {
-                throw 'OutputRoot apunta a un directorio del repositorio no excluido por .gitignore. Usa device/ o una ruta fuera del repositorio.'
+                throw 'OutputRoot apunta a un directorio del repositorio reservado al proyecto. Usa device/ o una ruta fuera del repositorio.'
             }
         }
         return $requested
