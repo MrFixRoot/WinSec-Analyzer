@@ -13,10 +13,25 @@ try {
         function Assert-WinSecWindows11 {$script:executions++;throw 'Completion must not query Windows.'}
         Assert-Test ((Get-WinSecCommandCompletion 'wins').Matches[0] -eq 'winsec') 'The command name must complete from a prefix.'
         Assert-Test ((Get-WinSecCommandCompletion '').Matches[0] -eq 'winsec') 'Tab on an empty command must offer winsec.'
+        Assert-Test ((Get-WinSecCommandCompletion 'winsec m').Matches -ccontains 'man' -and
+            (ConvertFrom-WinSecInputCommand 'winsec man').Domain -ceq 'man') 'The manual must complete and parse as a standalone command.'
+        Assert-Test ((Get-WinSecCommandCompletion 'winsec man -L').Matches -ccontains '-Language' -and
+            ((Get-WinSecCommandCompletion 'winsec man -Language ').Matches -join ',') -ceq 'es,en' -and
+            (ConvertFrom-WinSecInputCommand 'winsec man -Language en').Language -ceq 'en') 'Manual languages must complete and reach the literal parser.'
+        Assert-Test ((Get-WinSecCommandCompletion 'winsec -s system -L').Matches -notcontains '-Language') 'Capture completion must not suggest manual language options.'
+        Assert-Test ((Get-WinSecCommandCompletion 'winsec -s m').Matches -notcontains 'man' -and
+            (Get-WinSecCommandCompletion 'winsec -a m').Matches -notcontains 'man') 'The manual must not appear as a collection or analysis target.'
         foreach ($section in @(Get-WinSecSections)) {
             $matches=(Get-WinSecCommandCompletion -Text 'winsec -s ' -Domain $section.Domain).Matches
             Assert-Test ($matches -contains $section.Command) 'Every documented section must be available for completion.'
         }
+        foreach ($example in @('winsec -s system','winsec -Scan -Domain system')) {
+            $parsed=ConvertFrom-WinSecInputCommand $example
+            $target=Resolve-WinSecTarget $parsed.Domain
+            Assert-Test ($parsed.Scan -and $target.Domain -eq 'SystemSecurity' -and -not $target.Collector) 'Both scan forms must resolve system to the whole System Security section.'
+        }
+        Assert-Test ((Get-WinSecCommandCompletion 'winsec -s sy').Matches -ccontains 'system' -and
+            (Get-WinSecCommandCompletion 'winsec -sy').Matches -notcontains '-system') 'Completion must offer system as a section name, not a switch.'
         foreach ($agent in @(Get-WinSecCatalog)) {
             $name=ConvertTo-WinSecControlName $agent.id
             $matches=(Get-WinSecCommandCompletion -Text 'winsec -a ' -Domain $agent.domain).Matches

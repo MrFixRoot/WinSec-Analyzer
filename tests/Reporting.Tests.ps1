@@ -2,7 +2,7 @@
 param([string]$Report)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
-$temporary=Join-Path ([IO.Path]::GetTempPath()) ('winsec-report-test-'+[guid]::NewGuid().ToString('N'))
+$temporary=Join-Path ([IO.Path]::GetTempPath()) ('winsec-report test #50%20-'+[guid]::NewGuid().ToString('N'))
 Import-Module (Join-Path $root 'WinSecAnalyzer.psm1') -Force -DisableNameChecking
 try {
     [void](New-Item -ItemType Directory -Path $temporary)
@@ -104,7 +104,17 @@ try {
         Check (((Get-WinSecCommandCompletion 'winsec -Report -ReportFormat ').Matches -join ',') -ceq 'Json,Html,Csv,All') 'FORMAT_TAB_COMPLETION'
         Check ((Get-WinSecCommandCompletion 'winsec -Report -').Matches -contains '-ReportFormat') 'REPORT_FORMAT_SWITCH_COMPLETION'
         Check ((Get-Command (Join-Path $script:WinSecRoot 'run.ps1')).Parameters.ContainsKey('ReportFormat')) 'ENTRYPOINT_FORMAT_PARAMETER'
-        winsec -Report -ReportFormat Csv -Snapshot $manifestPath -NoBanner -NonInteractive 6>$null
+        $reportOutput=@(winsec -Report -ReportFormat All -Snapshot $manifestPath -NoBanner -NonInteractive 6>&1)
+        $links=@($reportOutput | ForEach-Object { $_.ToString() } | Where-Object { $_ -like 'Reporte guardado: file:///*' })
+        Check ($links.Count -eq 3 -and (@($links | Where-Object { $_ -match '\x1b|\x07' }).Count -eq 0)) 'ALL_REPORTS_PRINT_LOCAL_URLS_WITHOUT_TERMINAL_CONTROL_IN_BATCH'
+        foreach ($link in $links) {
+            $target=[Uri]::new($link.Substring('Reporte guardado: '.Length),[UriKind]::Absolute)
+            Check ($target.IsFile -and -not $target.IsUnc -and (Test-Path -LiteralPath $target.LocalPath -PathType Leaf) -and
+                $target.LocalPath.Contains(' #50%20-') -and $target.AbsoluteUri.Contains('%20%2350%2520-')) 'REPORT_URL_ROUNDTRIPS_SPECIAL_PATH_CHARACTERS'
+        }
+        $extendedPath='\\?\C:\SYNTHETIC\report.html'
+        $unlinked=@(Show-WinSecReportLink -Path $extendedPath -PlainText 6>&1) -join "`n"
+        Check ($unlinked -ceq ('Reporte guardado: '+$extendedPath)) 'A_PATH_WITHOUT_A_LOCAL_URI_STAYS_VISIBLE'
         Fails {winsec -ReportFormat Csv -NoBanner} 'FORMAT_WITHOUT_REPORT_REJECTED'
         Fails {winsec -Report -ReportFormat Invalid -Snapshot $manifestPath -NoBanner} 'UNKNOWN_FORMAT_REJECTED'
         $context.Manifest.os.productType=3

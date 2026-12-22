@@ -25,7 +25,7 @@
     Write-Host ('  '+$Description+'  |  by '+$Nickname) -ForegroundColor White
     Write-Host ('  GitHub   : '+$GitHub) -ForegroundColor DarkGray
     Write-Host ('  LinkedIn : '+$LinkedIn) -ForegroundColor DarkGray
-    Write-Host '  Platform : Windows 11 desktop ONLY  |  Mode: READ-ONLY' -ForegroundColor Green
+    Write-Host '  Platform : Windows 11 desktop ONLY  |  Mode: READ-ONLY' -ForegroundColor DarkGray
     Write-Host ''
 }
 
@@ -59,6 +59,24 @@ function Show-WinSecNotifications {
     for ($i=$lines.Count; $i -lt $Session.MessageRows; $i++) { Write-Host '' }
     Write-Host ''
     $Session.MessageArea=[pscustomobject]@{ Origin=$origin; Rows=($Session.MessageRows+2); Active=($lines.Count -gt 0) }
+}
+
+function Show-WinSecReportLink {
+    param([string]$Path,[switch]$PlainText)
+    $localUri=$null
+    if (-not [Uri]::TryCreate($Path,[UriKind]::Absolute,[ref]$localUri) -or -not $localUri.IsFile -or $localUri.IsUnc) {
+        Write-Host ('Reporte guardado: '+$Path) -ForegroundColor Cyan
+        return
+    }
+    $uri=$localUri.AbsoluteUri
+    if (-not $PlainText -and $Host.UI.SupportsVirtualTerminal -and -not [Console]::IsOutputRedirected) {
+        $escape=[char]27
+        $end=[char]7
+        $link="${escape}]8;;${uri}${end}${uri}${escape}]8;;${end}"
+        Write-Host ('Reporte guardado: '+$link) -ForegroundColor Cyan
+        return
+    }
+    Write-Host ('Reporte guardado: '+$uri) -ForegroundColor Cyan
 }
 
 function Show-WinSecMenuPage {
@@ -118,13 +136,20 @@ function Show-WinSecMenuPage {
 }
 
 function Wait-WinSecResult {
+    param([string]$Domain='all',[string]$Collector)
+    $draft=''
     while ($true) {
-        $answer=Read-WinSecInput -Shortcuts 'q'
+        $answer=Read-WinSecInput -Shortcuts 'q' -CompleteCommands -CompletionDomain $Domain -CompletionCollector $Collector -InitialText $draft -KeepDraft
         if ($answer.HelpRequested) {
-            if (Open-WinSecHelp -View result) { return $true }
-            continue
+            $help=Open-WinSecHelp -View result -Domain $Domain -Collector $Collector -Draft $answer.Text
+            if ($help.Cancelled -or $help.HelpRequested) {
+                $draft=$help.Text
+                continue
+            }
+            return @{ Command=$help.Text; Draft=''; FromHelp=$true }
         }
-        return (-not $answer.Cancelled -and $answer.Text -eq 'q')
+        if ($answer.Cancelled) { return @{ Command=''; Draft=$answer.Text; FromHelp=$false } }
+        return @{ Command=$answer.Text; Draft=''; FromHelp=$false }
     }
 }
 
@@ -225,13 +250,14 @@ function Get-WinSecMenuScanSelection {
 }
 
 function Confirm-WinSecAnalysisEvidence {
-    param($Session,$Parameters)
+    param($Session,$Parameters,[ref]$ResolvedTarget)
     $nist=($Parameters.ContainsKey('Nist') -and $Parameters.Nist)
     $baseline=($Parameters.ContainsKey('WinSecBaseline') -and $Parameters.WinSecBaseline)
     if ($nist -eq $baseline) { throw 'Usa exactamente una opcion: -n para NIST CSF 2.0 o -w para WinSec Baseline.' }
     if ($Parameters.ContainsKey('Collector') -or ($Parameters.ContainsKey('Domain') -and $Parameters.Domain -ne 'all')) { throw 'El objetivo del analisis se indica solamente despues de -a.' }
     if ($Parameters.ContainsKey('OutputRoot') -and (Get-WinSecOutputRoot $Parameters.OutputRoot) -ne $Session.OutputRoot) { throw 'La sesion utiliza un unico OutputRoot.' }
     $target=Resolve-WinSecTarget $Parameters.Analyze
+    if ($null -ne $ResolvedTarget) { $ResolvedTarget.Value=$target }
     $snapshot=if ($Parameters.ContainsKey('Snapshot')) {$Parameters.Snapshot} else {''}
     $ready=Get-WinSecAnalysisReadiness -Session $Session -Target $target -Snapshot $snapshot
     if ($ready.Available) { $Parameters.Snapshot=$ready.Path; return 'Ready' }
@@ -245,7 +271,8 @@ function Confirm-WinSecAnalysisEvidence {
         $answer=Read-WinSecInput -Hints @('Rescan this target now? [Y/S] Yes | [N] No (default)') -Shortcuts 'ysnq'
         if ($answer.Text -eq 'q') { return 'Quit' }
         if ($answer.HelpRequested) {
-            if (Open-WinSecHelp -View missingEvidence) { return 'Quit' }
+            $help=Open-WinSecHelp -View missingEvidence -Domain $target.Domain -Collector $target.Collector
+            if ($help.Text -eq 'q' -and -not ($help.Cancelled -or $help.HelpRequested)) { return 'Quit' }
             continue
         }
         if ($answer.Cancelled -or -not $answer.Text -or $answer.Text -eq 'n') { return 'Cancelled' }
@@ -303,6 +330,8 @@ function Invoke-WinSecMenu {
     $catalog=@(Get-WinSecCatalog)
     $sections=@(Get-WinSecSections)
     $view='devices'; $domain='all'; $agent=$null; $quit=$false
+    $draft=''; $pendingCommand=''; $pendingFromHelp=$false; $reopenHelp=$false
+    $completionTarget=$null
     $deviceIndex=0; $deviceNotice=''; $deviceRows=@(); $refreshDeviceRows=$true
     $session.DeviceId=$localDevice.id; $session.DeviceName=$localDevice.host
     try {
@@ -325,7 +354,8 @@ function Invoke-WinSecMenu {
                 if ($answer.Text -eq 'q') { $quit=$true; continue }
                 if ($answer.Cancelled) { continue }
                 if ($answer.HelpRequested) {
-                    $quit=Open-WinSecHelp -View devices
+                    $help=Open-WinSecHelp -View devices
+                    $quit=($help.Text -eq 'q' -and -not ($help.Cancelled -or $help.HelpRequested))
                     continue
                 }
                 $action=if ($answer.PSObject.Properties['Action']) {$answer.Action} else {''}
@@ -392,32 +422,52 @@ function Invoke-WinSecMenu {
                 } catch { $deviceNotice=$_.Exception.Message }
                 continue
             }
-            Show-WinSecMenuPage -View $view -Session $session -Domain $domain -Agent $agent -Catalog $catalog
-            $shortcuts=switch ($view) {
-                'main' {'123456+q'}
-                'section' { ((1..(@($catalog | Where-Object { $_.domain -eq $domain }).Count)) -join '')+'q' }
-                'control' {'aq'}
-                'framework' {'nwq'}
-                'correlations' {'12345q'}
-                default {'q'}
-            }
             $collectorId=if ($null -ne $agent) {$agent.id} else {''}
-            $answer=Read-WinSecInput -Hints @(Get-WinSecHint -Session $session -Domain $domain -Collector $collectorId -View $view) -Shortcuts $shortcuts -NoLeadingSpace -CompleteCommands -CompletionDomain $domain -CompletionCollector $collectorId -MessageArea $session.MessageArea
-            if ($answer.Cancelled) {
-                switch ($view) {
-                    'main' { $refreshDeviceRows=$true; $view='devices' }
-                    'section' { $view='main'; $domain='all'; $agent=$null }
-                    'control' { $view='section'; $agent=$null }
-                    'framework' { $view='control' }
-                    'correlations' { $view='main'; $domain='all' }
+            if (-not $pendingCommand) { $completionTarget=@{Domain=$domain;Collector=$collectorId} }
+            $fromHelp=$false
+            if ($pendingCommand) {
+                $text=$pendingCommand
+                $pendingCommand=''
+                $fromHelp=$pendingFromHelp
+            } elseif ($reopenHelp) {
+                $reopenHelp=$false
+                $answer=Open-WinSecHelp -View $view -Domain $domain -Collector $collectorId -Draft $draft -Session $session
+                $draft=''
+                if ($answer.Cancelled -or $answer.HelpRequested) {
+                    $draft=$answer.Text
+                    continue
                 }
-                continue
+                $text=$answer.Text
+                $fromHelp=$true
+            } else {
+                Show-WinSecMenuPage -View $view -Session $session -Domain $domain -Agent $agent -Catalog $catalog
+                $shortcuts=switch ($view) {
+                    'main' {'123456+q'}
+                    'section' { ((1..(@($catalog | Where-Object { $_.domain -eq $domain }).Count)) -join '')+'q' }
+                    'control' {'aq'}
+                    'framework' {'nwq'}
+                    'correlations' {'12345q'}
+                    default {'q'}
+                }
+                $answer=Read-WinSecInput -Hints @(Get-WinSecHint -Session $session -Domain $domain -Collector $collectorId -View $view) -Shortcuts $shortcuts -NoLeadingSpace -CompleteCommands -CompletionDomain $domain -CompletionCollector $collectorId -MessageArea $session.MessageArea -InitialText $draft -KeepDraft
+                $draft=''
+                if ($answer.Cancelled) {
+                    switch ($view) {
+                        'main' { $refreshDeviceRows=$true; $view='devices' }
+                        'section' { $view='main'; $domain='all'; $agent=$null }
+                        'control' { $view='section'; $agent=$null }
+                        'framework' { $view='control' }
+                        'correlations' { $view='main'; $domain='all' }
+                    }
+                    continue
+                }
+                if ($answer.HelpRequested) {
+                    $draft=$answer.Text
+                    $reopenHelp=$true
+                    continue
+                }
+                $text=$answer.Text
             }
-            if ($answer.HelpRequested) {
-                $quit=Open-WinSecHelp -View $view -Domain $domain -Collector $collectorId
-                continue
-            }
-            $text=$answer.Text
             if (-not $text) { continue }
             if ($text -eq 'q') { $quit=$true; continue }
             if ($view -eq 'main' -and $text -match '^[1-6]$') {
@@ -441,7 +491,7 @@ function Invoke-WinSecMenu {
                 } else {
                     $parameters=ConvertFrom-WinSecInputCommand -Text $text
                     if (-not ($parameters['Scan'] -or $parameters['Analyze'] -or $parameters['Correlate'] -or
-                        $parameters.ContainsKey('Correlation') -or $parameters['List'] -or $parameters['Report'])) {
+                        $parameters.ContainsKey('Correlation') -or $parameters['List'] -or $parameters['Report'] -or $parameters['Domain'] -eq 'man')) {
                         throw 'Indica una operacion. Pulsa F1 para consultar los comandos disponibles.'
                     }
                     $parameters.Session=$session
@@ -458,11 +508,21 @@ function Invoke-WinSecMenu {
                     if ($null -ne $startupContext -and -not $parameters.ContainsKey('Snapshot')) {
                         $parameters.Snapshot=$startupContext.Path
                     }
-                    $decision=Confirm-WinSecAnalysisEvidence -Session $session -Parameters $parameters
+                    $decision=Confirm-WinSecAnalysisEvidence -Session $session -Parameters $parameters -ResolvedTarget ([ref]$completionTarget)
                     if ($decision -eq 'Quit') { $quit=$true; continue }
                     if ($decision -eq 'Cancelled') { continue }
                 }
+                if ($parameters['Domain'] -eq 'man') {
+                    $quit=Open-WinSecManual -Language (Resolve-WinSecManualLanguage $parameters)
+                    $reopenHelp=$fromHelp
+                    continue
+                }
+                $noticeCount=$session.Notifications.Count
                 Invoke-WinSecMenuCommand -Session $session -Parameters $parameters
+                if ($parameters['List'] -and $session.Notifications.Count -gt $noticeCount) {
+                    $reopenHelp=$fromHelp
+                    continue
+                }
             } catch {
                 Add-WinSecWarning -Session $session -Message $_.Exception.Message
                 continue
@@ -477,7 +537,10 @@ function Invoke-WinSecMenu {
                 continue
             }
             if ($session.Warning) { continue }
-            $quit=Wait-WinSecResult
+            $result=Wait-WinSecResult -Domain $completionTarget.Domain -Collector $completionTarget.Collector
+            $pendingCommand=$result.Command
+            $pendingFromHelp=$result.FromHelp
+            $draft=$result.Draft
             if ($view -eq 'framework') { $view='control' }
         }
     } finally {

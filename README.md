@@ -284,7 +284,9 @@ eliminado, incluso durante el cierre, no se vuelve a crear ni se recrea su direc
 ### Comandos del prompt y del entrypoint
 
 Dentro del menu escribe `winsec`. Desde PowerShell, importa el modulo o usa
-`.\run.ps1` con los mismos parametros.
+`.\run.ps1` con los mismos parametros. Abre el [manual de comandos](help/MANUAL.md)
+con `winsec man` o `.\run.ps1 man`. Usa `winsec man -Language en` para leer
+el [manual en ingles](help/MANUAL.en.md).
 
 ```powershell
 winsec -s                     # Todas las secciones
@@ -308,12 +310,11 @@ winsec -r 4                   # System + Logging
 winsec -r                     # Las cuatro correlaciones
 ```
 
-`-a` significa Analyze y recibe **un control o seccion**. `-n` elige
-NIST CSF 2.0; `-w` elige WinSec Baseline. No se admiten ambos switches ni nombres/listas
-de frameworks combinados. `-r` significa co[r]relation: admite un numero
-del 1 al 4, o ninguno para ejecutar todas. `-w` queda reservado para WinSec Baseline.
-En la ayuda compacta, los corchetes y `|` indican alternativas: se elige
-una, sin escribir esos signos en el comando.
+`-s` equivale a `-Scan`. Escribe el nombre de la seccion sin guion.
+`winsec -s system` equivale a `winsec -Scan -Domain system`.
+`-a` recibe un control o seccion. Elige `-n` para NIST CSF 2.0 o `-w` para
+WinSec Baseline. `-r` admite un numero del 1 al 4. Sin numero ejecuta las
+cuatro correlaciones.
 
 ```powershell
 .\run.ps1 -s system -OutputRoot 'D:\WinSec-Private-Evidence'
@@ -327,6 +328,8 @@ una, sin escribir esos signos en el comando.
 
 `-ReportFormat` admite `Json` (predeterminado), `Html`, `Csv` o `All`.
 Los reportes se crean dentro de la captura elegida y no ejecutan nuevos escaneos.
+En Windows Terminal, usa **Ctrl + clic** en la URL que muestra WinSec para
+abrir el archivo generado.
 Las rutas relativas de `-Snapshot` y `-OutputRoot` usan el directorio actual de PowerShell.
 HTML incluye un resumen de integridad y el indice tecnico; CSV contiene sus filas.
 `VERIFIED` indica que el archivo coincide con el SHA-256 registrado;
@@ -335,14 +338,22 @@ Los resultados derivados llevan `HASHED_DERIVED_OUTPUT`: se registra su hash act
 Estos estados no acreditan cumplimiento ni autentican al proveedor.
 En CSV, los textos que podrian interpretarse como formulas llevan un apostrofo inicial.
 
-Pulsa **F1** para consultar la ayuda de la pantalla actual y **Esc** para
-volver donde estabas. Desde un resultado, la ayuda aparece debajo del
-resultado para que puedas seguir consultandolo.
+Pulsa **F1** para consultar la ayuda de la pantalla actual. El campo empieza
+con `winsec`. Usa **Tab** o **Shift+Tab** para completar con la ayuda a la
+vista. **Esc** o **F1** cierran la ayuda. **Enter** ejecuta el comando si ya
+abriste un equipo y no tienes una confirmacion pendiente.
+
+Desde un resultado, escribe otro comando, completalo con **Tab** o **Shift+Tab**
+y ejecutalo con **Enter**. **F1** abre la ayuda debajo del resultado.
 
 En PowerShell puedes consultar la ayuda general con `winsec -Help`, la de una
 seccion con `winsec identity -Help` o la de un control con
 `winsec -Help -Collector passwordPolicy`. Los controles y sus descripciones se
 obtienen del catalogo. Consulta tambien la [ayuda general](help/README.md).
+
+Dentro del menu, `winsec man` abre un indice. Pulsa el numero de un tema
+para leerlo y **Esc** para volver al indice. Pulsa **E** para cambiar a ingles
+o **S** para volver a espanol.
 
 Analizar sin `-Snapshot` selecciona la captura mas reciente del control/seccion
 solicitado, segun su UTC de recoleccion. Las capturas anteriores quedan como
@@ -365,10 +376,8 @@ ni reescanea automaticamente.
 
 Las correlaciones usan la captura actual, sin mezclar sesiones.
 
-La ayuda muestra `winsec -a [section|control] -n|w` y los nombres disponibles:
-secciones en la ayuda general y controles del dominio en la ayuda de seccion
-o control. Los ejemplos concretos de analisis aparecen solo como sugerencias
-del prompt. La leyenda mantiene `-n [n]ist csf 2.0` y `-w [w]insec baseline`.
+La ayuda general lista los nombres de las secciones. La ayuda de cada seccion
+enumera sus controles. El manual incluye los comandos completos y sus opciones.
 
 Los escaneos normales comparten **un run activo** hasta cerrar o cambiar de
 dispositivo. Un reescaneo confirmado inicia otro run dentro del mismo menu.
