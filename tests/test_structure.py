@@ -88,6 +88,7 @@ class RepoStructureTests(unittest.TestCase):
             'ID.RA': set(),  # Context for risk assessment without a subcategory claim.
         }
         self.assertCountEqual([entry['category'] for entry in nist['mappings']], appendix_a_references)
+        self.assertEqual({collector for entry in nist['mappings'] for collector in entry['collectors']}, ids)
         for entry in nist['mappings']:
             with self.subTest(category=entry['category']):
                 self.assertTrue(entry['collectors'])
@@ -105,15 +106,28 @@ class RepoStructureTests(unittest.TestCase):
         self.assertEqual(pack['baseline']['targetOS'], 'Windows11')
         self.assertEqual(pack['baseline']['edition'], 'Professional')
         self.assertEqual(pack['productType'], 1)
-        self.assertCountEqual([rule['id'] for rule in pack['rules']], ['WSB-UAC-001', 'WSB-SMB-001'])
+        rule_ids = [rule['id'] for rule in pack['rules']]
+        self.assertEqual(len(rule_ids), len(set(rule_ids)))
+        self.assertTrue({'WSB-UAC-001', 'WSB-SMB-001'}.issubset(rule_ids))
         collectors = {entry['id'] for entry in self.catalog['collectors']}
         for rule in pack['rules']:
             with self.subTest(rule=rule['id']):
                 self.assertTrue(rule['verified'])
                 self.assertIn(rule['collector'], collectors)
                 self.assertTrue(rule['source'].startswith('https://learn.microsoft.com/'))
-                self.assertTrue(rule['severity'])
+                self.assertIn(rule['severity'], {'LOW', 'MEDIUM', 'HIGH'})
+                self.assertTrue(rule['rationale'].strip())
                 self.assertIn(rule['expected'], rule['allowedValues'])
+        coverage = json.loads((ROOT / 'config/mappings/analysis-controls.json').read_text(encoding='utf8'))
+        self.assertCountEqual([control['id'] for control in coverage['controls']], collectors)
+        outcomes = {entry['id'] for entry in coverage['outcomes']}
+        for control in coverage['controls']:
+            with self.subTest(control=control['id']):
+                self.assertTrue(control['review'].strip())
+                self.assertTrue(control['observations'])
+                self.assertTrue(control['nist'])
+                self.assertTrue(set(control['nist']).issubset(outcomes))
+                self.assertTrue(control['source'].startswith('https://learn.microsoft.com/'))
 
     def test_privacy_gitignore(self):
         gi=(ROOT/'.gitignore').read_text(encoding='utf8')
@@ -130,8 +144,8 @@ class RepoStructureTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(is_private_path(path))
                 text = (ROOT / path).read_text(encoding='utf8')
-                self.assertIn('winsec -a [section|control] -n|w', text)
-                self.assertNotRegex(text, r'winsec -a [a-zA-Z]')
+                self.assertTrue(text.startswith('# Ayuda / '))
+                self.assertTrue(text.splitlines()[2].strip())
         if (ROOT / '.git').exists() and shutil.which('git'):
             subprocess.run(['git', 'ls-files', '--error-unmatch', '--', *paths],
                            cwd=ROOT, capture_output=True, check=True)

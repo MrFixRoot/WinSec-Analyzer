@@ -17,9 +17,11 @@ function Invoke-WinSecNamedAnalysisUnderDeviceLock {
     $productType=$context.Manifest.os.PSObject.Properties['productType']
     if ($null -ne $productType -and [int]$productType.Value -ne 1) { throw 'El snapshot no corresponde a Windows 11 cliente.' }
     if ($Framework) {
-        if ($Framework -eq 'nist') { $data=Invoke-WinSecNISTAnalysis -Context $context -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter }
-        else { $data=Invoke-WinSecBaselineAnalysis -Context $context -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter }
-        [void](Save-WinSecAnalysis -Context $context -Name $Framework -Data $data -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter -Session $Session)
+        $filters=@{Context=$context;CollectorFilter=$CollectorFilter;DomainFilter=$DomainFilter;EvidenceCache=@{}}
+        $baseline=Invoke-WinSecBaselineAnalysis @filters
+        $data=if ($Framework -eq 'nist') { Invoke-WinSecNISTAnalysis @filters } else { $baseline }
+        $publication=Get-WinSecFrameworkPublication @filters -Baseline $baseline
+        [void](Save-WinSecAnalysis -Context $context -Name $Framework -Data $data -CollectorFilter $CollectorFilter -DomainFilter $DomainFilter -Session $Session -Publication $publication)
         Write-Host ('  [{0}] {1}' -f $data.status,$data.framework) -ForegroundColor Yellow
         if ($Framework -eq 'winsec') {
             foreach ($finding in @($data.findings)) {
@@ -58,6 +60,17 @@ function Resolve-WinSecTarget {
     return [pscustomobject]@{ Collector=$null; Domain=$domain }
 }
 
+function Resolve-WinSecManualLanguage {
+    param([System.Collections.IDictionary]$Parameters)
+    $allowed=@('Domain','Language','Session','NoBanner','NonInteractive','ElevationAttempted')+@([System.Management.Automation.PSCmdlet]::CommonParameters)
+    if (@($Parameters.Keys | Where-Object { $_ -notin $allowed }).Count) {
+        throw 'Usa winsec man por separado para abrir el manual.'
+    }
+    if (-not $Parameters.ContainsKey('Language')) { return 'es' }
+    if ($Parameters['Language'] -notin @('es','en')) { throw 'Usa -Language es o -Language en para elegir el idioma.' }
+    return ([string]$Parameters['Language']).ToLowerInvariant()
+}
+
 function winsec {
     [CmdletBinding()]
     param(
@@ -77,11 +90,17 @@ function winsec {
         [ValidateSet('Json','Html','Csv','All')][string]$ReportFormat='Json',
         [switch]$NoBanner,
         [Alias('h')][switch]$Help,
+        [ValidateSet('es','en')][string]$Language,
         [Parameter(DontShow=$true)]$Session,
         [switch]$NonInteractive,
         [Parameter(DontShow=$true)][switch]$ElevationAttempted
     )
     if (-not (Initialize-WinSecExecution -Parameters $PSBoundParameters -NonInteractive:$NonInteractive -ElevationAttempted:$ElevationAttempted)) { return }
+    if ($Domain -eq 'man') {
+        Show-WinSecManual -Language (Resolve-WinSecManualLanguage $PSBoundParameters)
+        return
+    }
+    if ($PSBoundParameters.ContainsKey('Language')) { throw 'La opcion -Language solo se usa con winsec man.' }
     if ($PSBoundParameters.ContainsKey('ReportFormat') -and -not $Report) { throw 'ReportFormat requiere -Report.' }
     if ($Nist -and $WinSecBaseline) { throw 'Selecciona un solo framework: -n para NIST CSF o -w para WinSec Baseline.' }
     if ($Analyze -and -not ($Nist -or $WinSecBaseline)) { throw 'Usa winsec -a <control|seccion> -n o -w; un solo framework por comando.' }
@@ -121,10 +140,12 @@ function winsec {
     if (-not $NoBanner -and ($Scan -or $Analyze -or $Correlation -or $List -or $Report)) { Show-WinSecBanner }
     if ($List) {
         $base=Get-WinSecOutputRoot -OutputRoot $OutputRoot
-        if (Test-Path -LiteralPath $base) {
-            Get-ChildItem -LiteralPath $base -Filter manifest.json -File -Recurse | Sort-Object LastWriteTimeUtc -Descending |
-                Select-Object LastWriteTimeUtc,FullName
-        } else { Write-Host 'No hay snapshots disponibles.' }
+        $manifests=@(if (Test-Path -LiteralPath $base -PathType Container) {
+            Get-ChildItem -LiteralPath $base -Filter manifest.json -File -Recurse | Sort-Object LastWriteTimeUtc -Descending
+        })
+        if ($manifests.Count -gt 0) { $manifests | Select-Object LastWriteTimeUtc,FullName }
+        elseif ($null -ne $Session) { Add-WinSecNotification -Session $Session -Message 'No hay capturas guardadas.' }
+        else { Write-Host 'No hay capturas guardadas.' }
         return
     }
     if ($Scan) {
@@ -145,7 +166,9 @@ function winsec {
     if ($Correlation -gt 0) { Invoke-WinSecNamedAnalysis -Correlation $Correlation -Snapshot $Snapshot -OutputRoot $OutputRoot -Session $Session }
     if ($Report) {
         $context=Get-WinSecSnapshotManifest -Snapshot $Snapshot -OutputRoot $OutputRoot
-        [void](Invoke-WinSecReport -Context $context -Session $Session -Format $ReportFormat)
+        Invoke-WinSecReport -Context $context -Session $Session -Format $ReportFormat | ForEach-Object {
+            Show-WinSecReportLink -Path $_ -PlainText:$NonInteractive
+        }
     }
     if (-not $Scan -and -not $Analyze -and -not $Correlation -and -not $Report) {
         $null=Assert-WinSecWindows11

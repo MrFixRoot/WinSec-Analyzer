@@ -71,6 +71,10 @@ class UiSessionTests(unittest.TestCase):
         self._check_powershell_script("Reporting.Tests.ps1")
 
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_framework_markdown_for_all_controls(self):
+        self._check_powershell_script("AnalysisMarkdown.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_registry_review_and_projection_plan(self):
         self._check_powershell_script("RegistryReview.Tests.ps1")
 
@@ -109,6 +113,10 @@ class UiSessionTests(unittest.TestCase):
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_offline_evidence_readers(self):
         self._check_powershell_script("EvidenceReaders.Tests.ps1")
+
+    @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
+    def test_canonical_snapshot_analysis_with_exact_packages(self):
+        self._check_powershell_script("CanonicalSnapshotAnalysis.Tests.ps1")
 
     @unittest.skipUnless(POWERSHELL, "Windows PowerShell 5.1 is required")
     def test_administrative_execution(self):

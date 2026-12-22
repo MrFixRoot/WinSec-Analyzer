@@ -29,7 +29,8 @@ function Get-WinSecReportAnalyses {
         foreach ($item in @(Get-ChildItem -LiteralPath $directory -Force -ErrorAction Stop | Sort-Object Name)) {
             $null=Assert-WinSecReportLocalPath $item.FullName
             if ($item.PSIsContainer) { $pending.Push($item.FullName) }
-            elseif ($item.Extension -ieq '.json') {
+            elseif ($item.Extension -ieq '.json' -or
+                ($item.Extension -ieq '.md' -and $item.Directory.FullName -in @((Join-Path $basePath 'export/nistcsf'),(Join-Path $basePath 'export/winsecbaseline')))) {
                 $rows+=[ordered]@{ name=$item.Directory.Name; file=$item.Name;
                     path=$item.FullName.Substring($prefix.Length).Replace('\','/'); sha256=(Get-WinSecHash $item.FullName) }
             }
@@ -105,7 +106,7 @@ function ConvertTo-WinSecReportCsv {
 }
 
 function Save-WinSecReportText {
-    param([string]$Path,[string]$Text)
+    param([string]$Path,[string]$Text,[switch]$Replace)
     $null=Assert-WinSecReportLocalPath $Path
     $temporary=Join-Path (Split-Path -Parent $Path) ('.'+[guid]::NewGuid().ToString('N')+'.tmp')
     $createdTemporary=$false
@@ -116,7 +117,11 @@ function Save-WinSecReportText {
             $bytes=(New-Object Text.UTF8Encoding($false)).GetBytes($Text)
             $stream.Write($bytes,0,$bytes.Length)
         } finally { $stream.Dispose() }
-        [IO.File]::Move($temporary,$Path) # Create-only, atomic rename on the same volume.
+        if ($Replace -and (Test-Path -LiteralPath $Path -PathType Leaf)) {
+            [IO.File]::Replace($temporary,$Path,[NullString]::Value)
+        } else {
+            [IO.File]::Move($temporary,$Path)
+        }
     } finally {
         if ($createdTemporary -and (Test-Path -LiteralPath $temporary)) { [IO.File]::Delete($temporary) }
     }

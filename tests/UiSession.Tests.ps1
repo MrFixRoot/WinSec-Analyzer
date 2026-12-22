@@ -129,6 +129,7 @@ try {
         foreach ($folder in @('nistcsf','winsecbaseline')) {
             $exportRoot=Join-Path $context.Base ('export/'+$folder)
             Assert-Test (@(Get-ChildItem $exportRoot -Filter '*.json').Count -eq 2) 'Repeated analysis and section aliases must reuse the same export names.'
+            Assert-Test (@(Get-ChildItem $exportRoot -Filter '*.md').Count -eq 2) 'Markdown must reuse the same control and section names.'
             $controlExport=Get-Content (Join-Path $exportRoot 'windowsDefender.json') -Raw | ConvertFrom-Json
             $sectionExport=Read-WinSecContractJson (Join-Path $exportRoot 'networkSecurity.json')
             Assert-Test ($controlExport.scope.type -eq 'control' -and $controlExport.scope.id -eq 'WindowsDefender') 'Control exports must identify the selected collector.'
@@ -291,8 +292,9 @@ try {
         $reportPath=Invoke-WinSecReport -Context $correlationContext -Session $correlationEvents 6>$null
         Assert-Test (@($correlationEvents.Notifications).Count -eq 5) 'A newly created report must enqueue a creation event.'
         $report=Get-Content $reportPath -Raw | ConvertFrom-Json
-        Assert-Test (@($report.analyses).Count -eq 5) 'The report must index framework exports and all four correlation files.'
+        Assert-Test (@($report.analyses).Count -eq 6) 'The report must index both framework formats and all four correlation files.'
         Assert-Test (@($report.analyses | Where-Object {$_.path -eq 'export/nistcsf/networkSecurity.json'}).Count -eq 1) 'The report must retain an unambiguous relative export path.'
+        Assert-Test (@($report.analyses | Where-Object {$_.path -eq 'export/nistcsf/networkSecurity.md'}).Count -eq 1) 'The report must also index the readable analysis.'
         foreach ($result in $report.analyses) {
             Assert-Test ($result.sha256 -eq (Get-WinSecHash (Join-Path $correlationRoot $result.path))) 'Report entries must include the current result hashes.'
         }
@@ -384,10 +386,6 @@ try {
             $sectionTarget=Resolve-WinSecTarget $section.Command
             Assert-Test (-not $sectionTarget.Collector -and $sectionTarget.Domain -eq $section.Domain) 'Every section command must select the whole section rather than a same-named control.'
             $agents=@(Get-WinSecCatalog | Where-Object {$_.domain -eq $section.Domain})
-            $renderedHelp=@(Show-WinSecHelp -Domain $section.Domain 6>&1)
-            $renderedText=($renderedHelp | ForEach-Object {$_.ToString()}) -join [Environment]::NewLine
-            $availableControls=@($renderedHelp | ForEach-Object {$_.ToString().Trim()})
-            Assert-Test ($renderedText.Contains('winsec -a [section|control] -n|w') -and $renderedText -notmatch 'winsec -a [a-zA-Z]') 'Section help must keep analysis syntax generic.'
             $hintSession.HintIndex=0
             $examples=@(for ($i=0; $i -lt (1+2*$agents.Count); $i++) {
                 $lines=@(Get-WinSecHint -Session $hintSession -Domain $section.Domain -View section)
@@ -395,25 +393,13 @@ try {
             })
             foreach ($agent in $agents) {
                 $name=ConvertTo-WinSecControlName $agent.id
-                Assert-Test (@($availableControls | Where-Object {$_ -ceq $name}).Count -eq 1) 'Every registered control must be listed once without command examples.'
                 foreach ($flag in @('n','w')) {
                     $example='winsec -a '+$name+' -'+$flag
                     Assert-Test ($examples -ccontains $example) 'Control-list hints must cover every control in the section.'
                 }
             }
         }
-        $controlHelp=@(Show-WinSecHelp -Domain SystemSecurity -Collector WindowsFirewall 6>&1)
-        $helpText=($controlHelp | ForEach-Object {$_.ToString()}) -join [Environment]::NewLine
-        Assert-Test ($helpText -cmatch 'winsec -s windowsFirewall' -and $helpText.Contains('winsec -a [section|control] -n|w')) 'Control help must use the selected scan target and generic analysis syntax.'
-        $controlNames=@($controlHelp | ForEach-Object {$_.ToString().Trim()})
-        foreach ($agent in @(Get-WinSecCatalog | Where-Object {$_.domain -eq 'SystemSecurity'})) {
-            $name=ConvertTo-WinSecControlName $agent.id
-            Assert-Test (@($controlNames | Where-Object {$_ -ceq $name}).Count -eq 1) 'Selecting a control must preserve the complete list of control names.'
-        }
-        Assert-Test ($helpText -notmatch 'winsec -a [a-zA-Z]') 'Control help must leave concrete analysis commands to prompt suggestions.'
-        Assert-Test ($helpText -notmatch 'Selecciona el numero|Esc:|Q / q|sesion interactiva|winsec -a all') 'Control help must remain compact.'
-        Assert-Test ($helpText -notmatch 'winsec -a system -[nw]' -and $helpText -notmatch '-a \[A\]nalizar') 'Control help must omit the section-analysis block and the Analyze framework legend.'
-        foreach ($unsafe in @('winsec -s; Get-Service','winsec -s | Out-Host','winsec -s > output.txt','winsec -a $(Get-Service) -n','& winsec -s','winsec -a $env:USERNAME -w','winsec -s -s','help','?','winsec -Help')) {
+        foreach ($unsafe in @('winsec -s; Get-Service','winsec -s | Out-Host','winsec -s > output.txt','winsec -a $(Get-Service) -n','& winsec -s','winsec -a $env:USERNAME -w','winsec -s -s','help','?','winsec -Help','winsec -a passwordPolicy -n -Language en')) {
             Assert-Throws {ConvertFrom-WinSecInputCommand $unsafe} ('Reject unsafe or ambiguous input: '+$unsafe)
         }
         function Get-WinSecCursor { return $null }
@@ -433,10 +419,52 @@ try {
         $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=27;Character=[char]27})
         $answer=Read-WinSecInput 6>$null
         Assert-Test ($answer.Cancelled -and $answer.Text -eq '') 'Esc must discard unfinished commands.'
+        function Clear-Host {}
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=13;Character=[char]0})
+        foreach ($ch in 'ma'.ToCharArray()) { $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=0;Character=$ch}) }
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=9;Character=[char]0})
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=13;Character=[char]0})
+        $prefilled=@(Open-WinSecHelp -View main 6>&1)
+        Assert-Test (($prefilled -join "`n").Contains('> winsec ') -and $prefilled[-1].Text -ceq 'winsec man') 'Help must prefill winsec and ignore Enter until it has a command.'
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=81;Character=[char]'Q'})
+        $answer=Open-WinSecHelp -View main 6>$null
+        Assert-Test ($answer.Text -eq 'q' -and $script:testKeys.Count -eq 0) 'Q must still exit directly when only the prefill is present.'
         foreach ($ch in 'winsec -s '.ToCharArray()) {$script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=0;Character=$ch})}
         $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=112;Character=[char]0})
         $answer=Read-WinSecInput 6>$null
         Assert-Test ($answer.HelpRequested -and -not $answer.Cancelled -and $answer.Text -eq '' -and $script:testKeys.Count -eq 0) 'F1 must request help immediately without submitting a partially typed command.'
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=112;Character=[char]0})
+        $draft=Read-WinSecInput -InitialText 'winsec -a pass' -KeepDraft 6>$null
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=9;Character=[char]0})
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=27;Character=[char]0})
+        $opened=@(Open-WinSecHelp -Domain IdentityAccess -Collector PasswordPolicy -Draft $draft.Text 6>&1)
+        $answer=$opened[-1]
+        $helpScreen=$opened -join "`n"
+        Assert-Test ($draft.HelpRequested -and $answer.Cancelled -and $answer.Text -ceq 'winsec -a passwordPolicy ') 'Opening help and pressing Esc must preserve the draft and its completion.'
+        Assert-Test ($helpScreen.Contains('[Esc] Back/Cancel') -and $helpScreen.Contains(' | [F1] Help | ') -and $helpScreen.Contains('[Tab] Complete') -and
+            $helpScreen -notmatch 'Escanear esta seccion:') 'The help editor must show the standard footer and completion without rotating hints.'
+        $escapeLabel=@($opened | Where-Object { $_ -is [System.Management.Automation.InformationRecord] -and $_.MessageData.Message.Contains('[Esc] Back/Cancel') })
+        $rgbLabel=([char]27).ToString()+'[38;2;215;149;77m[Esc] Back/Cancel'+[char]27+'[39m'
+        Assert-Test ($escapeLabel.Count -gt 0) 'The help footer must render the escape shortcut.'
+        foreach ($record in $escapeLabel) {
+            $message=$record.MessageData
+            Assert-Test ($(if ($Host.UI.SupportsVirtualTerminal) {$message.Message -ceq $rgbLabel}
+                else {$message.Message -ceq '[Esc] Back/Cancel' -and $message.ForegroundColor -eq 'DarkYellow'})) 'The escape shortcut must use RGB on a compatible host and a palette color otherwise.'
+        }
+        $exitLabel=@($opened | Where-Object { $_ -is [System.Management.Automation.InformationRecord] -and $_.MessageData.Message -ceq '[Q] Exit' })
+        Assert-Test ($exitLabel.Count -gt 0 -and @($exitLabel | Where-Object {$_.MessageData.ForegroundColor -ne 'Red'}).Count -eq 0) 'The exit shortcut in the footer must stay red when the input redraws.'
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=9;Character=[char]0;ControlKeyState=16})
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=112;Character=[char]0})
+        $reverseChoices=(Get-WinSecCommandCompletion -Text 'winsec -a windows' -Domain SystemSecurity).Matches
+        $answer=Open-WinSecHelp -Domain SystemSecurity -Draft 'winsec -a windows' 6>$null
+        Assert-Test ($reverseChoices.Count -gt 1 -and $answer.HelpRequested -and $answer.Text -ceq ('winsec -a '+$reverseChoices[-1]+' ')) 'Shift+Tab must complete in help and F1 must return with the draft.'
+        foreach ($ch in 'winsec -a '.ToCharArray()) { $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=0;Character=$ch}) }
+        foreach ($modifiers in @(0,0,16,0)) { $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=9;Character=[char]0;ControlKeyState=$modifiers}) }
+        foreach ($ch in '-n'.ToCharArray()) { $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=0;Character=$ch}) }
+        $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=13;Character=[char]0})
+        $nextCommand=Wait-WinSecResult -Domain IdentityAccess -Collector PasswordPolicy 6>$null
+        Assert-Test ($nextCommand.Command -ceq 'winsec -a passwordPolicy -n' -and -not $nextCommand.FromHelp -and
+            $script:testKeys.Count -eq 0) 'The result editor must prioritize its control, support both completion directions and submit without F1.'
         foreach ($ch in @('q','Q','w','N')) {
             $script:testKeys.Enqueue([pscustomobject]@{VirtualKeyCode=0;Character=[char]$ch})
             $answer=Read-WinSecInput -Shortcuts 'qnw' 6>$null
@@ -458,7 +486,6 @@ try {
         Assert-Test ((Get-WinSecCollectorState $empty WindowsDefender).Color -eq 'Green') 'Completed collection must show green.'
         $empty.Context.Manifest.collectors[0].status='PARTIAL'
         Assert-Test ((Get-WinSecCollectorState $empty WindowsDefender).Color -eq 'Yellow') 'Partial collection must not show green.'
-        function Clear-Host {}
         function Show-WinSecBanner {}
         $catalog=@(Get-WinSecCatalog)
         $frameworkScreen=@(Show-WinSecMenuPage -View framework -Session $empty -Domain SystemSecurity -Agent $catalog[0] -Catalog $catalog 6>&1)
@@ -526,9 +553,10 @@ try {
 
         $command=${function:winsec}
         function winsec {
-            [CmdletBinding()]param([switch]$Fail)
+            [CmdletBinding()]param([switch]$Fail,[switch]$Scan,[switch]$CompatNotice)
             Write-Warning 'SYNTHETIC subsource warning'
             Write-Warning 'SYNTHETIC subsource warning'
+            if ($CompatNotice) { Write-Warning 'El modulo Dism usa WinPSCompatSession. Consulte Import-Module -SkipEditionCheck.' }
             if ($Fail) { throw 'SYNTHETIC command failure' }
         }
         $commandSession=New-WinSecSession -OutputRoot $testRoot
@@ -536,6 +564,13 @@ try {
         Assert-Test ($commandOutput.Count -eq 0 -and @($commandSession.Warning).Count -eq 1) 'Warnings from nested commands must be queued once without leaking to the live output.'
         Assert-Throws {Invoke-WinSecMenuCommand -Session $commandSession -Parameters @{Fail=$true}} 'A failing command must still propagate its error after queuing subsource warnings.'
         Assert-Test (@($commandSession.Warning).Count -eq 1) 'Subsource warnings must also be retained without duplicates when a command throws.'
+        foreach ($scan in @($true,$false)) {
+            $commandSession=New-WinSecSession -OutputRoot $testRoot
+            Invoke-WinSecMenuCommand -Session $commandSession -Parameters @{Scan=$scan;CompatNotice=$true}
+            $noticeExpected=-not $scan -or $PSVersionTable.PSEdition -ne 'Core'
+            Assert-Test (([bool](@($commandSession.Warning) -match 'WinPSCompatSession')) -eq $noticeExpected -and
+                @($commandSession.Warning) -contains 'SYNTHETIC subsource warning') 'Only a Core scan may omit the DISM compatibility notice while keeping provider warnings.'
+        }
         ${function:winsec}=$command
 
         $readKey=${function:Read-WinSecKey}
@@ -558,8 +593,8 @@ try {
         $script:views=New-Object 'System.Collections.Generic.List[string]'
         function Show-WinSecMenuPage {param($View,$Session,$Domain,$Agent,$Catalog) $script:views.Add($View)}
         $script:answers=New-Object System.Collections.Queue
-        foreach ($text in @('','1','F1','ESC','1','a','ESC','ESC','ESC','+','ESC','Q')) {
-            $script:answers.Enqueue([pscustomobject]@{Cancelled=($text -eq 'ESC');HelpRequested=($text -eq 'F1');Text=$text})
+        foreach ($text in @('','1','F1','ESC','1','F1','ESC','a','F1','ESC','ESC','ESC','ESC','+','F1','ESC','ESC','Q')) {
+            $script:answers.Enqueue([pscustomobject]@{Cancelled=($text -eq 'ESC');HelpRequested=($text -eq 'F1');Text=if ($text -in @('ESC','F1')) {''} else {$text}})
         }
         function Read-WinSecInput {
             param($Hints,$Shortcuts)
@@ -572,26 +607,66 @@ try {
         function Wait-WinSecResult {
             param($Domain,$Collector)
             $script:resultWaits++
+            $script:resultCompletionContext=@{Domain=$Domain;Collector=$Collector}
             & $resultReader @PSBoundParameters
         }
-        Invoke-WinSecMenu -OutputRoot $testRoot
-        Assert-Test (($script:views -join ',') -eq 'main,section,help,section,control,framework,control,section,main,correlations,main') 'F1 must open context help and Esc must return to the previous view.'
-        Assert-Test ($script:answers.Count -eq 0) 'Q must exit without an extra confirmation.'
+        $helpOutput=@(Invoke-WinSecMenu -OutputRoot $testRoot 6>&1) -join "`n"
+        Assert-Test (($script:views -join ',') -eq 'main,section,section,control,control,framework,framework,control,section,main,correlations,correlations,main') 'Esc from help must return to the originating menu view.'
+        foreach ($title in @('System Security','windowsDefender','Elegir','PLUS')) {
+            Assert-Test ($helpOutput.Contains('Ayuda / '+$title)) 'F1 must open the help for the current selection.'
+        }
+        Assert-Test ($script:answers.Count -eq 0) 'F1 and Esc must leave menu navigation and Q working.'
         $missingOperation="winsec -Snapshot '"+$fresh.Snapshot.Replace("'","''")+"'"
-        foreach ($text in @('','winsec -s | Out-Host','',$missingOperation,'winsec -s windowsDefender','q')) {
-            $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=$false;Text=$text})
+        foreach ($text in @('','F1','winsec -s | Out-Host','',$missingOperation,'F1','winsec -s windowsDefender','q')) {
+            $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=($text -eq 'F1');Text=if ($text -eq 'F1') {''} else {$text}})
         }
         $waitsBefore=$script:resultWaits
         $callsBefore=$script:collectorCalls.WindowsDefender
         $warningOutput=@(Invoke-WinSecMenu -OutputRoot $testRoot 3>&1 6>&1)
         Assert-Test ($script:resultWaits -eq $waitsBefore -and $script:answers.Count -eq 0) 'Invalid commands must return directly to the normal prompt, accepting Enter or a new command without a result pause.'
-        Assert-Test ($script:collectorCalls.WindowsDefender -eq $callsBefore+1) 'The command immediately after a warning must execute without being swallowed by a return prompt.'
+        Assert-Test ($script:collectorCalls.WindowsDefender -eq $callsBefore+1) 'The command submitted from help must use the same dispatch after invalid input.'
         Assert-Test (@($warningOutput | Where-Object {$_ -is [System.Management.Automation.WarningRecord]}).Count -eq 0) 'Catching an invalid command must queue its warning instead of printing it outside the message area.'
         $queriesBefore=$script:osQueries
+        $script:clears=0
+        function Clear-Host { $script:clears++ }
         $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=$true;Text=''})
-        $script:answers.Enqueue([pscustomobject]@{Cancelled=$true;HelpRequested=$false;Text=''})
-        $quitAfterHelp=Wait-WinSecResult -Domain SystemSecurity -Collector WindowsFirewall 6>$null
-        Assert-Test (-not $quitAfterHelp -and $script:answers.Count -eq 0 -and $script:osQueries -eq $queriesBefore) 'F1 must open result help and Esc must return without collecting evidence or quitting.'
+        $script:answers.Enqueue([pscustomobject]@{Cancelled=$true;HelpRequested=$false;Text='winsec -a '})
+        $script:answers.Enqueue([pscustomobject]@{Cancelled=$true;HelpRequested=$false;Text='winsec -a '})
+        $result=Wait-WinSecResult 6>$null
+        Assert-Test (-not $result.Command -and $result.Draft -ceq 'winsec -a ' -and $script:answers.Count -eq 0 -and
+            $script:osQueries -eq $queriesBefore -and $script:clears -eq 0) 'Esc from result help must keep the result and draft.'
+        $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=$true;Text=''})
+        $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=$false;Text='Q'})
+        $result=Wait-WinSecResult 6>$null
+        Assert-Test ($result.Command -eq 'q' -and $script:answers.Count -eq 0) 'Q must exit directly from result help.'
+
+        $emptyRoot=Join-Path $testRoot 'empty-list'
+        $emptyCli=@(winsec -List -NoBanner -OutputRoot $emptyRoot 6>&1) -join "`n"
+        Assert-Test ($emptyCli.Contains('No hay capturas guardadas.')) 'List must report an empty or absent output directory.'
+        foreach ($text in @('','1','1','F1','winsec -List','q')) {
+            $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=($text -eq 'F1');Text=if ($text -eq 'F1') {''} else {$text}})
+        }
+        $waitsBefore=$script:resultWaits
+        $emptyHelp=@(Invoke-WinSecMenu -OutputRoot $emptyRoot 6>&1) -join "`n"
+        Assert-Test ($script:answers.Count -eq 0 -and $script:resultWaits -eq $waitsBefore -and
+            $emptyHelp.Contains('No hay capturas guardadas.') -and [regex]::Matches($emptyHelp,'Ayuda / windowsDefender').Count -eq 2) 'An empty List from help must go straight back to the same help without an extra result prompt.'
+        $nonEmptyList=@(winsec -List -NoBanner -OutputRoot $testRoot 6>$null)
+        Assert-Test ($nonEmptyList.Count -gt 0 -and $nonEmptyList[0].FullName -like '*manifest.json') 'A nonempty List must still return the manifest objects.'
+        foreach ($text in @('','F1','winsec man','1','ESC','ESC','q')) {
+            $script:answers.Enqueue([pscustomobject]@{Cancelled=($text -eq 'ESC');HelpRequested=($text -eq 'F1');Text=if ($text -in @('ESC','F1')) {''} else {$text}})
+        }
+        $shownManual=@(Invoke-WinSecMenu -OutputRoot $emptyRoot 6>&1) -join "`n"
+        Assert-Test ($script:answers.Count -eq 0 -and $script:resultWaits -eq $waitsBefore -and
+            $shownManual.Contains('Manual de WinSec Analyzer') -and $shownManual.Contains('[1] Primeros pasos') -and
+            $shownManual.Contains('winsec -Report -ReportFormat Html') -and -not $shownManual.Contains('win-bitlocker  BitLocker')) 'The manual must open an index and show only the chosen topic before Esc returns to help origin.'
+        foreach ($text in @('F1','winsec man','e','4','ESC','s','4','q')) {
+            $script:answers.Enqueue([pscustomobject]@{Cancelled=$false;HelpRequested=($text -eq 'F1');Text=if ($text -eq 'F1') {''} else {$text}})
+        }
+        $inventoryManual=@(Invoke-WinSecMenu -OutputRoot $emptyRoot 6>&1) -join "`n"
+        Assert-Test ($script:answers.Count -eq 0 -and $script:resultWaits -eq $waitsBefore -and
+            $inventoryManual.Contains('Manual de WinSec Analyzer') -and $inventoryManual.Contains('Ctrl + clic') -and
+            $inventoryManual.Contains('WinSec Analyzer Manual') -and $inventoryManual.Contains('Find snapshots and open reports') -and
+            $inventoryManual.Contains('Ctrl + click')) 'The manual index must switch languages and display topics without opening a device.'
 
         function Show-WinSecMenuPage {
             param($View,$Session,$Domain,$Agent,$Catalog)
@@ -643,9 +718,12 @@ try {
         $callsBefore=$script:collectorCalls.WindowsDefender
         $analyze='winsec -a windowsDefender -n'
 
-        Push-WinSecMenuFixture @('',$analyze,'ESC','q')
+        Push-WinSecMenuFixture @('',$analyze,$analyze,'ESC','q')
         Invoke-WinSecMenu -OutputRoot $testRoot 6>$null
-        Assert-Test ($script:analysisCalls.Count -eq 1 -and $script:analysisCalls[0].Snapshot -eq $newer.Snapshot) 'Without a startup snapshot the menu must select the most recent evidence for the target.'
+        Assert-Test ($script:analysisCalls.Count -eq 2 -and
+            @($script:analysisCalls | Where-Object {$_.Snapshot -ne $newer.Snapshot}).Count -eq 0) 'The result prompt must dispatch a second analysis with the same automatic snapshot selection.'
+        Assert-Test ($script:resultCompletionContext.Domain -ceq 'SystemSecurity' -and
+            $script:resultCompletionContext.Collector -ceq 'WindowsDefender') 'A typed analysis from the main menu must supply its resolved target to result completion.'
 
         $script:analysisCalls.Clear()
         Push-WinSecMenuFixture @('','ESC','2',$analyze,'ESC','ESC','1',$analyze,'ESC','q')

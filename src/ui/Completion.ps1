@@ -2,13 +2,13 @@ function Get-WinSecInputParameters {
     # Shared with the literal command parser; completion never invokes PowerShell.
     return @{
         Switches=@{s='Scan';scan='Scan';n='Nist';nist='Nist';w='WinSecBaseline';winsecbaseline='WinSecBaseline';r='Correlate';correlate='Correlate';deep='Deep';list='List';report='Report';nobanner='NoBanner'}
-        Values=@{a='Analyze';analyze='Analyze';domain='Domain';collector='Collector';snapshot='Snapshot';outputroot='OutputRoot';correlation='Correlation';reportformat='ReportFormat'}
+        Values=@{a='Analyze';analyze='Analyze';domain='Domain';collector='Collector';snapshot='Snapshot';outputroot='OutputRoot';correlation='Correlation';reportformat='ReportFormat';language='Language'}
         Names=@{
             Scan=@('-s','-Scan');Analyze=@('-a','-Analyze');Nist=@('-n','-Nist');WinSecBaseline=@('-w','-WinSecBaseline')
             Correlate=@('-r','-Correlate');Deep=@('-Deep');List=@('-List');Report=@('-Report')
             NoBanner=@('-NoBanner');Domain=@('-Domain');Collector=@('-Collector')
             Snapshot=@('-Snapshot');OutputRoot=@('-OutputRoot');Correlation=@('-Correlation')
-            ReportFormat=@('-ReportFormat')
+            ReportFormat=@('-ReportFormat');Language=@('-Language')
         }
     }
 }
@@ -60,6 +60,12 @@ function Get-WinSecCommandCompletion {
             $parsed[$key]=$element.Value; $pending=$null
         } else { return $result }
     }
+    if ($parsed['Domain'] -eq 'man') {
+        $choices=if ($pending -eq 'Language') {@('es','en')}
+            elseif (-not $pending -and -not $parsed.ContainsKey('Language')) {@('-Language')}
+        $result.Matches=@($choices | Where-Object { $_.StartsWith($fragment,[StringComparison]::OrdinalIgnoreCase) })
+        return $result
+    }
     $catalog=@(Get-WinSecCatalog)
     $sections=@(Get-WinSecSections)
     $controls=@($catalog | Where-Object {$_.id -eq $Collector})+
@@ -90,7 +96,7 @@ function Get-WinSecCommandCompletion {
             'Scan' {@('Deep','Collector','NoBanner')}
             'Correlation' {@('Snapshot','NoBanner')}
             'Report' {@('ReportFormat','Snapshot','NoBanner')}
-            'List' {@('NoBanner')}
+            'List' {@('OutputRoot','NoBanner')}
             default {@('Scan','Analyze','Correlate','List','Report','Snapshot','OutputRoot','NoBanner','Domain','Collector','Correlation')}
         }
         foreach ($key in $allowed) {
@@ -101,6 +107,7 @@ function Get-WinSecCommandCompletion {
             $choices+=$names[0]
             if ($fragment.Length -gt 2 -and $names.Count -gt 1) { $choices+=$names[1] }
         }
+        if ($parsed.Count -eq 0 -and -not $fragment.StartsWith('-')) { $choices+='man' }
     }
     $seen=@{}
     $result.Matches=@(foreach ($choice in $choices) {

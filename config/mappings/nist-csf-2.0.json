@@ -18,10 +18,12 @@
         "Services",
         "SystemHardening",
         "WindowsFeatures",
+        "DNSAndProxy",
+        "StartupEntries",
         "PowerShellPolicy",
         "WindowsUpdate"
       ],
-      "note": "PR.PS-01 se relaciona con los ajustes guardados de protecciones, arranque, componentes y servicios de Windows. Para PR.PS-02, la politica de Windows Update aporta contexto de configuracion. La aplicacion de practicas organizacionales y el mantenimiento efectivo requieren evidencia adicional."
+      "note": "PR.PS-01 se relaciona con los ajustes guardados de protecciones, arranque, componentes, servicios y configuracion local de DNS y proxy. Para PR.PS-02, la politica de Windows Update aporta contexto de configuracion. La aplicacion de practicas organizacionales y el mantenimiento efectivo requieren evidencia adicional."
     },
     {
       "category": "PR.DS",
@@ -64,6 +66,7 @@
         "NetworkAdapters",
         "TCPListeners",
         "InstalledSoftware",
+        "StartupEntries",
         "Services",
         "WindowsFeatures"
       ],

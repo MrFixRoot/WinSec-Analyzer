@@ -127,8 +127,27 @@ try {
                 Assert-IdentityFixture ($payload.status -ceq 'COMPLETED' -and $payload.warnings.Count -eq 0 -and
                     ($payload.sources -join '|') -ceq ($collector.sources -join '|')) ('SUCCESS_AND_PROVENANCE_'+$collector.id)
             }
+            $saved=@{}
+            foreach ($id in @('LocalUsers','LocalGroups','LocalAdministrators','GuestAccount')) {
+                $saved[$id]=ConvertTo-Json -InputObject $successful[$id].data -Depth 40 -WarningAction Stop | ConvertFrom-Json
+            }
+            $domainSid=$userSid.AccountDomainSid
+            $savedSids=@($saved.LocalUsers.users[1].SID,$saved.LocalGroups.memberships[0].member.SID,
+                $saved.LocalAdministrators.members[0].SID,$saved.GuestAccount.guests[0].SID)
+            Assert-IdentityFixture (@($savedSids | Where-Object {
+                $_.BinaryLength -ne $userSid.BinaryLength -or
+                $_.AccountDomainSid.BinaryLength -ne $domainSid.BinaryLength -or
+                $_.AccountDomainSid.Value -cne $domainSid.Value -or
+                $_.AccountDomainSid.AccountDomainSid -isnot [string] -or $_.AccountDomainSid.AccountDomainSid -cne $domainSid.Value
+            }).Count -eq 0) 'SID_JSON_DOMAIN_REFERENCE_IS_BOUNDED'
+            Assert-IdentityFixture ($saved.LocalUsers.users[1].SID.Value -ceq $userSid.Value -and
+                $saved.GuestAccount.guests[0].SID.Value -ceq $guestSid.Value -and
+                $saved.LocalAdministrators.administratorGroup.SID.Value -ceq $adminSid.Value -and
+                $saved.LocalAdministrators.administratorGroup.SID.BinaryLength -eq $adminSid.BinaryLength -and
+                $null -eq $saved.LocalAdministrators.administratorGroup.SID.AccountDomainSid -and
+                $saved.LocalUsers.users[2].SID -ceq 'S-1-5-32-501') 'SID_JSON_PRESERVES_ACCOUNT_BUILTIN_AND_TEXT_VALUES'
             $users=$successful.LocalUsers.data.users
-            Assert-IdentityFixture ($users.Count -eq 3 -and $users[0].SID -is [System.Security.Principal.SecurityIdentifier] -and
+            Assert-IdentityFixture ($users.Count -eq 3 -and $users[0].SID -is [System.Collections.IDictionary] -and
                 $users[0].SID.Value -ceq $guestSid.Value -and $users[0].Enabled -is [bool] -and -not $users[0].Enabled -and
                 $users[0].Contains('LastLogon') -and $null -eq $users[0].LastLogon -and
                 $users[0].Contains('PasswordExpires') -and $null -eq $users[0].PasswordExpires -and

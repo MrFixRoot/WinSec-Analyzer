@@ -141,11 +141,11 @@ function Invoke-WinSecCollectionUnderDeviceLock {
 
 function Get-WinSecCollectorStreamWarnings {
     param([string]$CollectorId,$Warnings)
-    if ($PSVersionTable.PSEdition -ne 'Core' -or $CollectorId -cnotin @('SMB','WindowsFeatures')) {
+    if ($CollectorId -cnotin @('SMB','WindowsFeatures')) {
         return $Warnings
     }
     # The outer WarningVariable captures the DISM import notice along with provider warnings.
-    return ($Warnings | Where-Object { [string]$_ -notmatch '(?s)\bDism\b.*\bWinPSCompatSession\b.*-SkipEditionCheck\b' })
+    return ($Warnings | Where-Object { -not (Test-WinSecDismCompatibilityNotice -Message ([string]$_)) })
 }
 
 function Get-WinSecCachedCollectionStates {
