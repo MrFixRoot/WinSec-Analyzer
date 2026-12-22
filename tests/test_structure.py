@@ -129,13 +129,20 @@ class RepoStructureTests(unittest.TestCase):
                 self.assertTrue(set(control['nist']).issubset(outcomes))
                 self.assertTrue(control['source'].startswith('https://learn.microsoft.com/'))
 
-    def test_privacy_gitignore(self):
-        gi=(ROOT/'.gitignore').read_text(encoding='utf8')
-        for word in ['AGENTS.md','/CONTRIBUTING.md','/docs/','.github/agents/',
-                     '/device/','/devices/','/scans/','/snapshots/','/evidence/',
-                     '/reports/','/logs/','/output/','/tmp/','/temp/','/artifacts/',
-                     'config/private/','config/local/']:
-            self.assertIn(word,gi)
+    def test_private_path_classification(self):
+        private_paths = (
+            'AGENTS.md', 'src/collectors/SystemSecurity/AGENTS.md', 'CONTRIBUTING.md',
+            'docs/architecture.md', '.github/agents/test.md', 'device/inventory.json',
+            'devices/manifest.json', 'scans/private.scan.json', 'snapshots/manifest.json',
+            'evidence/probe.json', 'reports/report.json', 'logs/session.log',
+            'output/report.html', 'tmp/probe.json', 'temp/probe.json', 'artifacts/probe.zip',
+            '.env.local', 'config/private/test.json', 'config/local/test.json',
+            'config/baselines/local/personal.json',
+        )
+        for path in private_paths:
+            with self.subTest(path=path):
+                self.assertTrue(is_private_path(path))
+        self.assertFalse(is_private_path('config/baselines/local/.gitkeep'))
 
     def test_public_help_maps(self):
         domains = sorted({entry['domain'] for entry in self.catalog['collectors']})
@@ -156,6 +163,7 @@ class RepoStructureTests(unittest.TestCase):
         result = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT,
                                 capture_output=True, check=True)
         files = result.stdout.decode('utf8').split('\0')
+        self.assertNotIn('.gitignore', files, 'Checkout-specific exclusions must stay local')
         private = [path for path in files if path and is_private_path(path)]
         self.assertEqual(private, [], 'Private paths are still tracked by Git')
         marker = ROOT / 'config/baselines/local/.gitkeep'
