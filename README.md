@@ -284,9 +284,9 @@ eliminado, incluso durante el cierre, no se vuelve a crear ni se recrea su direc
 ### Comandos del prompt y del entrypoint
 
 Dentro del menu escribe `winsec`. Desde PowerShell, importa el modulo o usa
-`.\run.ps1` con los mismos parametros. Abre el [manual de comandos](help/MANUAL.md)
+`.\run.ps1` con los mismos parametros. Abre el [manual de comandos](help/manual.es.md)
 con `winsec man` o `.\run.ps1 man`. Usa `winsec man -Language en` para leer
-el [manual en ingles](help/MANUAL.en.md).
+el [manual en ingles](help/manual.en.md).
 
 ```powershell
 winsec -s                     # Todas las secciones
