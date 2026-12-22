@@ -1,39 +1,39 @@
-![WinSec-Analyzer, Windows Security Auditor por mrRoot](assets/winsec-banner.png)
+![WinSec-Analyzer, Windows Security Auditor by mrRoot](assets/winsec-banner.png)
 
 # WinSec-Analyzer
 
-Auditor de configuración de seguridad para **Windows 11 cliente**. Captura evidencia del equipo local y genera análisis e informes **en modo READ-ONLY respecto a la configuración de Windows**.
+WinSec-Analyzer audits security settings on **Windows 11 client**. It captures evidence from the local machine and generates analyses and reports with **read-only access to Windows settings**.
 
-[![Última versión](https://img.shields.io/github/v/release/MrFixRoot/WinSec-Analyzer)](https://github.com/MrFixRoot/WinSec-Analyzer/releases/latest)
-![Windows 11 cliente](https://img.shields.io/badge/Windows-11%20cliente-0078D4)
+[![Latest release](https://img.shields.io/github/v/release/MrFixRoot/WinSec-Analyzer)](https://github.com/MrFixRoot/WinSec-Analyzer/releases/latest)
+![Windows 11 client](https://img.shields.io/badge/Windows-11%20client-0078D4)
 ![PowerShell x64](https://img.shields.io/badge/PowerShell-5.1%20%7C%207.6%20%2F%207.7-2563EB)
-[![CI en Windows](https://github.com/MrFixRoot/WinSec-Analyzer/actions/workflows/structure.yml/badge.svg?branch=main)](https://github.com/MrFixRoot/WinSec-Analyzer/actions/workflows/structure.yml)
-[![Apache 2.0](https://img.shields.io/badge/licencia-Apache%202.0-334155)](LICENSE)
+[![Windows CI](https://github.com/MrFixRoot/WinSec-Analyzer/actions/workflows/structure.yml/badge.svg?branch=main)](https://github.com/MrFixRoot/WinSec-Analyzer/actions/workflows/structure.yml)
+[![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-334155)](LICENSE)
 
-[Descargar la última versión](https://github.com/MrFixRoot/WinSec-Analyzer/releases/latest) · [Manual en español](help/manual.es.md) · [English manual](help/manual.en.md)
+[Download the latest release](https://github.com/MrFixRoot/WinSec-Analyzer/releases/latest) · [English manual](help/manual.en.md) · [Spanish manual](help/manual.es.md)
 
-## Requisitos
+## Requirements
 
-- Windows 11 cliente x64 y una sesión de PowerShell elevada como administrador.
-- Windows PowerShell 5.1 x64 o PowerShell 7 x64. Se verificaron PowerShell 7.6.11 y 7.7.1 en Windows 11 Pro.
-- Una política de ejecución aprobada que permita cargar los scripts locales. La captura y el análisis de evidencia guardada funcionan sin conexión.
-- La disponibilidad de algunos controles depende de la edición, los componentes instalados y los permisos del proveedor.
+- Windows 11 client x64 and a PowerShell session running as administrator.
+- Windows PowerShell 5.1 x64 or PowerShell 7 x64. PowerShell 7.6.11 and 7.7.1 were verified on Windows 11 Pro.
+- An approved execution policy that permits local scripts. Evidence collection and analysis work offline.
+- Control availability depends on the Windows edition, installed components, and provider permissions.
 
-## Primeros pasos
+## Quick start
 
-Descarga el **Source code (zip)** de la versión, extráelo y abre PowerShell como administrador en la raíz del proyecto.
+Download **Source code (zip)** from the release page, extract it, and open PowerShell as administrator in the project directory.
 
 ```powershell
 .\run.ps1
 ```
 
-El menú solicita un tamaño de **120 × 35**. Usa **F1** para abrir la ayuda, **Tab** para autocompletar, **Esc** para volver y **Q** para salir.
+The menu requests a window size of **120 columns × 35 rows**. Press **F1** for help, **Tab** to complete a command, **Esc** to go back, and **Q** to exit.
 
-![Menú de WinSec-Analyzer con un equipo de demostración y seis secciones](assets/winsec-preview.png)
+![WinSec-Analyzer menu showing a demo device and six sections](assets/winsec-preview.png)
 
-*Vista del menú con un dispositivo de ejemplo.*
+*The menu with a demo device.*
 
-Para trabajar directamente con comandos, importa el módulo desde la misma carpeta.
+To run commands directly, import the module from the same directory.
 
 ```powershell
 Import-Module .\WinSecAnalyzer.psm1 -Force
@@ -44,57 +44,57 @@ winsec -a uac -w
 winsec -Report -ReportFormat Html
 ```
 
-La secuencia captura **System Security**, genera su análisis NIST y evalúa UAC con WinSec Baseline. El último comando muestra un enlace al informe HTML. En Windows Terminal, ábrelo con **Ctrl + clic**.
+This sequence captures **System Security**, generates its NIST analysis, and evaluates UAC with WinSec Baseline. The last command displays a link to the HTML report. In Windows Terminal, **Ctrl + click** opens the link.
 
-## Comandos
+## Commands
 
-| Comando | Resultado |
+| Command | Result |
 | --- | --- |
-| `winsec -s` | Inicia una captura de los 32 controles. |
-| `winsec -s network -Collector smb` | Captura un control dentro de una sección. |
-| `winsec -s windowsFirewall -Deep` | Incluye los tipos de interfaz que expone el almacén activo de Windows Firewall. |
-| `winsec -a <control o sección> -n` | Exporta a Markdown los hallazgos técnicos y sus referencias a NIST CSF 2.0. |
-| `winsec -a <control o sección> -w` | Exporta a Markdown las desviaciones, el riesgo y las referencias de WinSec Baseline. |
-| `winsec -r 1` | Correlaciona evidencia de la misma captura. Usa un número del 1 al 4 u omítelo para ejecutar las cuatro correlaciones. |
-| `winsec -Report -ReportFormat All` | Guarda un índice de evidencia y análisis en JSON, HTML y CSV. |
-| `winsec -List` | Lista los manifiestos guardados. |
-| `winsec man` | Abre el manual en español. Usa `winsec man -Language en` para inglés. |
+| `winsec -s` | Starts a capture across all 32 controls. |
+| `winsec -s network -Collector smb` | Captures one control within a section. |
+| `winsec -s windowsFirewall -Deep` | Includes interface types exposed by the Windows Firewall active policy store. |
+| `winsec -a <control-or-section> -n` | Exports technical findings and their NIST CSF 2.0 references to Markdown. |
+| `winsec -a <control-or-section> -w` | Exports deviations, risk levels, and WinSec Baseline references to Markdown. |
+| `winsec -r 1` | Correlates evidence within the same snapshot. Use a number from 1 through 4 or omit it to run all four correlations. |
+| `winsec -Report -ReportFormat All` | Saves an index of evidence and analysis in JSON, HTML, and CSV. |
+| `winsec -List` | Lists saved manifests. |
+| `winsec man` | Opens the Spanish manual. Use `winsec man -Language en` for English. |
 
-Usa `-Snapshot` con la carpeta o el manifiesto de una captura específica. Usa `-OutputRoot` para elegir dónde se guardan y buscan las capturas. Para automatizar una operación, inicia PowerShell con elevación previa y agrega `-NonInteractive`.
+Use `-Snapshot` with the folder or manifest of a specific capture. Use `-OutputRoot` to choose where captures are stored and found. For automation, start PowerShell as administrator and add `-NonInteractive`.
 
-## Cobertura
+## Coverage
 
-| Sección | Selector | Evidencia guardada |
+| Section | Selector | Evidence collected |
 | --- | --- | --- |
-| System Security | `system` | Defender, firewall, BitLocker, Secure Boot, TPM, UAC, Credential Guard y SmartScreen. |
-| Network Security | `network` | SMB, RDP, WinRM, endpoints TCP y UDP, adaptadores, DNS y proxy. |
-| Identity & Access | `identity` | Usuarios, grupos, administradores, cuenta de invitado, política de contraseñas y derechos locales. |
-| Services & Hardening | `services` | Servicios, características de Windows, inicio automático, endurecimiento local, PowerShell y software. |
-| Logging & Auditing | `logging` | Política de auditoría, registro de PowerShell y canales de eventos. |
-| Patch Management | `patch` | Windows Update, hotfixes visibles e indicadores de reinicio pendiente. |
+| System Security | `system` | Defender, Firewall, BitLocker, Secure Boot, TPM, UAC, Credential Guard, and SmartScreen. |
+| Network Security | `network` | SMB, RDP, WinRM, TCP and UDP endpoints, adapters, DNS, and proxy settings. |
+| Identity & Access | `identity` | Users, groups, administrators, the guest account, password policy, and local user rights. |
+| Services & Hardening | `services` | Services, Windows features, startup entries, local hardening, PowerShell, and software. |
+| Logging & Auditing | `logging` | Audit policy, PowerShell logging, and event log channels. |
+| Patch Management | `patch` | Windows Update, visible hotfixes, and pending reboot indicators. |
 
-- **NIST CSF 2.0** relaciona evidencia y desviaciones técnicas con resultados del marco. El logro de esos resultados se evalúa a nivel organizacional. [NIST CSWP 29](https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final)
-- **WinSec Baseline 0.2.0** incluye 17 criterios automáticos para Windows 11 Pro cliente. Los demás controles muestran la evidencia disponible y la revisión contextual pertinente. La severidad se asigna por desviación comprobada. [Paquete de reglas](config/baselines/WinSec/windows11-pro.json)
+- **NIST CSF 2.0** maps evidence and technical deviations to framework outcomes. Achievement of those outcomes is assessed at the organizational level. [NIST CSWP 29](https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final)
+- **WinSec Baseline 0.2.0** includes 17 automated checks for Windows 11 Pro client. The other controls describe the available evidence and what to review. Confirmed deviations receive a severity rating. [Rule pack](config/baselines/WinSec/windows11-pro.json)
 
-## Archivos generados y privacidad
+## Output and privacy
 
-Las capturas se guardan en `device/` por defecto. Cada captura contiene un `manifest.json` con el estado y los hashes SHA-256 de la evidencia, más un JSON por control guardado.
+WinSec saves captures in `device/` by default. Each capture contains a `manifest.json` with evidence status and SHA-256 hashes, plus one JSON file per saved control.
 
-| Salida | Ubicación dentro de la captura |
+| Output | Location within the capture |
 | --- | --- |
-| Análisis NIST | `export/nistcsf/<control-o-sección>.md` |
-| Análisis WinSec | `export/winsecbaseline/<control-o-sección>.md` |
-| Correlaciones | `correlations/` |
-| Informes | `report-*.report.json`, `report-*.report.html`, `report-*.report.csv` |
+| NIST analysis | `export/nistcsf/<control-or-section>.md` |
+| WinSec analysis | `export/winsecbaseline/<control-or-section>.md` |
+| Correlations | `correlations/` |
+| Reports | `report-*.report.json`, `report-*.report.html`, `report-*.report.csv` |
 
-Los análisis conservan también un JSON técnico para integraciones. Analyze, Correlate y Report leen la evidencia de la captura elegida. Una evidencia incompleta o no verificable queda identificada en el resultado. Las capturas históricas en formato canónico requieren su paquete técnico exacto para verificar la evidencia.
+Each analysis also saves a JSON file for integrations. Analyze, Correlate, and Report read the selected snapshot. The result identifies evidence that is incomplete or could not be verified. Historical captures in canonical formats require the exact technical package associated with the capture for evidence verification.
 
-Las capturas pueden incluir nombres de equipo, configuraciones locales y datos de inventario. Conserva `device/` y cualquier carpeta de salida personalizada en almacenamiento privado. Al compartir un hallazgo, elimina los identificadores y los datos internos.
+Captures may contain hostnames, local settings, and inventory data. Keep `device/` and any custom output folder private. Remove identifiers and internal data before sharing a finding.
 
-## Licencia y responsabilidad
+## License and liability
 
-**Copyright 2026 Norman López P. (mrRoot / MrFixRoot).** WinSec-Analyzer se publica bajo **Apache License 2.0**. Al redistribuir el proyecto, entrega la licencia, identifica los archivos modificados y conserva los avisos de atribución aplicables conforme a la sección 4. [LICENSE](LICENSE) · [NOTICE](NOTICE)
+**Copyright 2026 Norman López P. (mrRoot / MrFixRoot).** WinSec-Analyzer is distributed under the **Apache License 2.0**. When redistributing the project, include the license, mark modified files, and retain applicable attribution notices under Section 4. [LICENSE](LICENSE) · [NOTICE](NOTICE)
 
-El software se proporciona **tal cual, sin garantías**, con los límites de responsabilidad de las secciones 7 y 8 de la licencia. Usa la herramienta en equipos que tengas autorización para auditar y verifica los hallazgos antes de tomar decisiones. Los resultados describen la evidencia local disponible y su alcance técnico.
+The software is provided **as is, without warranties**, subject to the terms of Sections 7 and 8 of the license. Use WinSec on systems you are authorized to audit and verify the findings before acting on them. Results describe the local evidence available to the tool and its technical scope.
 
-[Repositorio oficial](https://github.com/MrFixRoot/WinSec-Analyzer) · [Perfil de mrRoot](https://www.linkedin.com/in/normanlp/)
+[Official repository](https://github.com/MrFixRoot/WinSec-Analyzer) · [mrRoot on LinkedIn](https://www.linkedin.com/in/normanlp/)
